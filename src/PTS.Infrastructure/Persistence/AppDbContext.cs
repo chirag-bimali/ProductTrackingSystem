@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using PTS.Domain.Entities.Materials;
 using PTS.Domain.Entities;
 using PTS.Domain.Entities.Identities;
+using PTS.Domain.Entities.Kyc;
 
 namespace PTS.Infrastructure.Persistence;
 
@@ -27,6 +28,8 @@ public class AppDbContext(
     public DbSet<Material> Materials => Set<Material>();
     public DbSet<MaterialUnit> MaterialUnits => Set<MaterialUnit>();
 
+    public DbSet<BusinessProfile> BusinessProfiles => Set<BusinessProfile>();
+    public DbSet<KycSubmission> KycSubmissions => Set<KycSubmission>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

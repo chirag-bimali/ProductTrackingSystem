@@ -55,4 +55,13 @@ public sealed class LocationRepository(AppDbContext db) : ILocationRepository
             .OrderBy(ward => ward.Id)
             .ToListAsync(ct);
     }
+
+    public Task<Ward?> GetWardWithParentsAsync(int wardId, CancellationToken ct) =>
+        db.Wards.AsNoTracking()
+            .Include(ward => ward.Municipality)
+                .ThenInclude(municipality => municipality.District)
+            .SingleOrDefaultAsync(ward => ward.Id == wardId, ct);
+
+    public Task<bool> DistrictExistsAsync(int districtId, CancellationToken ct) =>
+        db.Districts.AnyAsync(district => district.Id == districtId, ct);
 }

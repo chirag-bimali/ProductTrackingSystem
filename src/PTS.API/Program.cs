@@ -71,6 +71,7 @@ builder
 builder.Services.AddAuthorization();
 
 builder.Services.AddInfrastructure(connectionString);
+builder.Services.AddKycStorage(builder.Configuration["KycStorage:RootPath"], builder.Environment.ContentRootPath, builder.Environment.WebRootPath);
 builder.Services.AddApplication();
 builder
     .Services.AddControllers()
