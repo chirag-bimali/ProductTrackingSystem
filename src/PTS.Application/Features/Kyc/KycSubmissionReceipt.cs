@@ -33,7 +33,8 @@ public sealed record KycSubmissionReceipt(
                 personal.CitizenshipIssueDateAd,
                 personal.CitizenshipIssuingDistrictId,
                 KycWardLocation.From(personalWard ?? personal.Ward),
-                GetDocuments(personal)
+                GetDocuments(personal),
+                personal.RejectionReason
             ),
             new(
                 business.Id,
@@ -49,11 +50,9 @@ public sealed record KycSubmissionReceipt(
         application
             .Documents.OrderBy(document => document.Category)
             .Select(document => new KycDocumentReceipt(
+                document.Id,
                 document.Category.ToString(),
-                document
-                    .Pages.OrderBy(page => page.PageNumber)
-                    .Select(page => new KycPageReceipt(page.PageNumber, page.Label.ToString()))
-                    .ToList()
+                KycPageReceipt.FromDocument(document)
             ))
             .ToList();
 }
@@ -67,7 +66,8 @@ public sealed record PersonalKycReceipt(
     DateOnly CitizenshipIssueDateAd,
     int CitizenshipIssuingDistrictId,
     KycWardLocation Address,
-    IReadOnlyList<KycDocumentReceipt> Documents
+    IReadOnlyList<KycDocumentReceipt> Documents,
+    string? RejectionReason
 );
 
 public sealed record BusinessKycReceipt(
@@ -78,9 +78,20 @@ public sealed record BusinessKycReceipt(
     IReadOnlyList<KycDocumentReceipt> Documents
 );
 
-public sealed record KycDocumentReceipt(string Category, IReadOnlyList<KycPageReceipt> Pages);
+public sealed record KycDocumentReceipt(
+    Guid DocumentId,
+    string Category,
+    IReadOnlyList<KycPageReceipt> Pages
+);
 
-public sealed record KycPageReceipt(int PageNumber, string Label);
+public sealed record KycPageReceipt(int PageNumber, string Label)
+{
+    internal static IReadOnlyList<KycPageReceipt> FromDocument(KycDocument document) =>
+        document
+            .Pages.OrderBy(page => page.PageNumber)
+            .Select(page => new KycPageReceipt(page.PageNumber, page.Label.ToString()))
+            .ToList();
+}
 
 public sealed record KycWardLocation(int WardId, int MunicipalityId, int DistrictId, int ProvinceId)
 {

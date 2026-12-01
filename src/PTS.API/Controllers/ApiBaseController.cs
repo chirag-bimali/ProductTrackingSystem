@@ -25,7 +25,7 @@ public abstract class ApiControllerBase : ControllerBase
             err => ToError(err.Error)
         );
 
-    private IActionResult ToError(Error error) =>
+    protected IActionResult ToError(Error error) =>
         StatusCode(StatusCodeFor(error.Type), ApiResponse<object>.Fail(error));
 
     private static int StatusCodeFor(ErrorType type) =>

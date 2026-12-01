@@ -9,6 +9,7 @@ public sealed class KycSubmission
     public Guid RequestId { get; private set; }
     public string RequestFingerprint { get; private set; } = null!;
     public Guid BusinessProfileId { get; private set; }
+    public BusinessProfile BusinessProfile { get; private set; } = null!;
     public int ReviewMunicipalityId { get; private set; }
     public DateTimeOffset SubmittedAt { get; private set; }
     public IReadOnlyList<KycApplication> Applications => _applications;

@@ -802,7 +802,19 @@ namespace PTS.Infrastructure.Persistence.DatabaseMigrations
                     b.Property<int>("CitizenshipIssuingDistrictId")
                         .HasColumnType("integer");
 
+                    b.Property<DateTimeOffset?>("DecidedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("RejectionReason")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<Guid?>("ReviewedById")
+                        .HasColumnType("uuid");
+
                     b.HasIndex("CitizenshipIssuingDistrictId");
+
+                    b.HasIndex("ReviewedById");
 
                     b.HasDiscriminator().HasValue("Personal");
                 });
@@ -955,12 +967,14 @@ namespace PTS.Infrastructure.Persistence.DatabaseMigrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
-                    b.HasOne("PTS.Domain.Entities.Kyc.BusinessProfile", null)
+                    b.HasOne("PTS.Domain.Entities.Kyc.BusinessProfile", "BusinessProfile")
                         .WithMany()
                         .HasForeignKey("BusinessProfileId", "ApplicantId")
                         .HasPrincipalKey("Id", "OwnerId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.Navigation("BusinessProfile");
                 });
 
             modelBuilder.Entity("PTS.Domain.Entities.Location", b =>
@@ -1062,6 +1076,11 @@ namespace PTS.Infrastructure.Persistence.DatabaseMigrations
                         .HasForeignKey("CitizenshipIssuingDistrictId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.HasOne("PTS.Domain.Entities.Identities.User", null)
+                        .WithMany()
+                        .HasForeignKey("ReviewedById")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("PTS.Domain.Entities.District", b =>

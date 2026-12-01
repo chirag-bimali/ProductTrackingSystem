@@ -1,7 +1,10 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using PTS.API.Contracts.Kyc;
 using PTS.Application.Abstractions.Messaging;
+using PTS.Application.Abstractions.Persistence;
 using PTS.Application.Features.Kyc;
+using PTS.Application.Features.Kyc.Review;
 using PTS.Application.Features.Kyc.SubmitRetailKyc;
 
 namespace PTS.API.Controllers;
@@ -45,5 +48,73 @@ public sealed class KycController(IDispatcher dispatcher) : ApiControllerBase
             KycSubmissionReceipt
         >(new(reference), ct);
         return FromResult(result);
+    }
+
+    [HttpGet("review/submissions")]
+    public async Task<IActionResult> GetReviewQueue(
+        [FromQuery] GetKycReviewQueueQuery query,
+        CancellationToken ct
+    ) =>
+        FromResult(
+            await dispatcher.DispatchQuery<GetKycReviewQueueQuery, KycReviewQueue>(query, ct)
+        );
+
+    [HttpGet("review/submissions/{reference:guid}")]
+    public async Task<IActionResult> GetReviewDetail(Guid reference, CancellationToken ct) =>
+        FromResult(
+            await dispatcher.DispatchQuery<GetKycReviewDetailQuery, KycReviewDetail>(
+                new(reference),
+                ct
+            )
+        );
+
+    [HttpPost("review/submissions/{reference:guid}/personal/{applicationId:guid}/decision")]
+    public async Task<IActionResult> DecidePersonalKyc(
+        Guid reference,
+        Guid applicationId,
+        [FromBody] PersonalKycDecisionRequest request,
+        CancellationToken ct
+    ) =>
+        FromNoContent(
+            await dispatcher.DispatchCommand<DecidePersonalKycCommand, Unit>(
+                new(reference, applicationId, request.Decision, request.RejectionReason),
+                ct
+            )
+        );
+
+    [HttpGet(
+        "submissions/{reference:guid}/documents/{documentId:guid}/pages/{pageNumber:int:min(1)}"
+    )]
+    public async Task<IActionResult> DownloadEvidence(
+        Guid reference,
+        Guid documentId,
+        int pageNumber,
+        CancellationToken ct
+    )
+    {
+        var result = await dispatcher.DispatchQuery<DownloadKycEvidenceQuery, KycEvidenceFile>(
+            new(reference, documentId, pageNumber),
+            ct
+        );
+
+        return result.Match<IActionResult>(
+            evidence =>
+            {
+                var extension = evidence.ContentType switch
+                {
+                    "application/pdf" => "pdf",
+                    "image/jpeg" => "jpg",
+                    "image/png" => "png",
+                    _ => "bin",
+                };
+                Response.Headers.XContentTypeOptions = "nosniff";
+                return File(
+                    evidence.Content,
+                    evidence.ContentType,
+                    $"kyc-evidence-{pageNumber}.{extension}"
+                );
+            },
+            error => ToError(error.Error)
+        );
     }
 }

@@ -48,6 +48,28 @@ internal sealed class LocalKycFileStorage(
         }
     }
 
+    public Stream? OpenRead(Guid key)
+    {
+        try
+        {
+            return new FileStream(
+                Path.Combine(_root.Value, key.ToString("N")),
+                new FileStreamOptions
+                {
+                    Mode = FileMode.Open,
+                    Access = FileAccess.Read,
+                    Share = FileShare.Read,
+                    Options = FileOptions.Asynchronous | FileOptions.SequentialScan,
+                }
+            );
+        }
+        catch (IOException exception)
+            when (exception is FileNotFoundException or DirectoryNotFoundException)
+        {
+            return null;
+        }
+    }
+
     public void TryDelete(Guid key)
     {
         try

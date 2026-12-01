@@ -47,7 +47,7 @@ internal sealed class KycConfiguration
             .IsUnique()
             .HasDatabaseName(ApplicantRequestIndex);
         builder
-            .HasOne<BusinessProfile>()
+            .HasOne(submission => submission.BusinessProfile)
             .WithMany()
             .HasForeignKey(submission => new
             {
@@ -97,6 +97,14 @@ internal sealed class KycConfiguration
     {
         builder.Property(application => application.BirthDateBs).HasMaxLength(10);
         builder.Property(application => application.CitizenshipIssueDateBs).HasMaxLength(10);
+        builder
+            .Property(application => application.RejectionReason)
+            .HasMaxLength(PersonalKycApplication.MaximumRejectionReasonLength);
+        builder
+            .HasOne<User>()
+            .WithMany()
+            .HasForeignKey(application => application.ReviewedById)
+            .OnDelete(DeleteBehavior.Restrict);
         builder
             .HasOne<District>()
             .WithMany()

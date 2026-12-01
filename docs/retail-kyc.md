@@ -31,6 +31,20 @@ A successful POST returns `201 Created` and the receipt URL in `Location`. The `
 
 `GET /api/kyc/submissions/{submissionReference}` returns that receipt to the Applicant who filed it. An identical POST with the same Applicant and `requestId` returns the existing receipt. A different payload using that identifier, or a second initial filing for the same Business Profile, receives `409 Conflict`.
 
+## Review Personal KYC and download evidence
+
+Use a Local Admin's bearer token to call the review endpoints. The API checks the `kyc.review` permission and the Local Admin's stored municipality assignment against the filing's review municipality.
+
+| Request | Result |
+| --- | --- |
+| `GET /api/kyc/review/submissions?pageNumber=1&pageSize=10` | A newest-first page of the municipality's filings, with separate Personal and Business KYC statuses and a scoped total count. `pageSize` is 1–100. |
+| `GET /api/kyc/review/submissions/{submissionReference}` | The two applications' submitted inputs, ordered evidence references and statuses. A decided Personal application includes its reviewer ID and decision time. |
+| `POST /api/kyc/review/submissions/{submissionReference}/personal/{applicationId}/decision` | Decide the Personal application version identified in the detail. Returns `204 No Content`. |
+
+The decision body is JSON: `{"decision":"Approved"}` or `{"decision":"Rejected","rejectionReason":"The back of the citizenship document is unreadable."}`. A rejection reason is required and must be at most 1,000 characters. Self-review returns `403 Forbidden`; an already-decided or mismatched Personal version returns `409 Conflict`. The Applicant's receipt shows `personalKyc.status` and `personalKyc.rejectionReason`. Business KYC remains pending; after Personal approval its `waitingForPersonalKycApproval` flag becomes `false`.
+
+For each `documentId` and `pageNumber` shown in the detail or receipt, use `GET /api/kyc/submissions/{submissionReference}/documents/{documentId}/pages/{pageNumber}`. The Applicant who owns the filing and authorized Local Admins for its municipality receive the evidence as a private, non-cacheable attachment. A filing or page outside a caller's scope returns `404 Not Found` on these scoped lookups.
+
 ## Configure and migrate
 
 Set `KycStorage__RootPath` (configuration key `KycStorage:RootPath`) to an absolute path on a private local volume outside the repository, application content root, and web root. Give the API's service account access to the directory. The API writes the evidence under generated keys; the receipt contains no filenames or storage paths.
@@ -42,6 +56,8 @@ dotnet ef database update --project src/PTS.Infrastructure --startup-project src
 ```
 
 `PreKycBaseline` provisions the original schema on an empty database. It adopts a complete pre-KYC installation without running DDL on its existing tables and rejects a partial pre-KYC schema. `AddRetailKyc` adds the KYC tables and references the existing accounts and locations. The baseline cannot be rolled back because it may represent existing data.
+
+`AddPersonalKycReview` adds Personal KYC decision metadata and grants `kyc.review` to the existing `LocalAdmin` role. This grant does not depend on running the development seeders. The migration cannot be rolled back after a decision has been recorded because that would remove its audit data.
 
 If the process stops during a filing or the database connection is lost during commit, staged evidence may remain on disk. After an uncertain commit, the service retains those files so a committed receipt cannot lose its evidence. Check database references before removing any such files.
 
