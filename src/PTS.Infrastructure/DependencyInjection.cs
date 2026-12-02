@@ -8,7 +8,6 @@ using PTS.Infrastructure.Persistence;
 using PTS.Infrastructure.Persistence.Repositories;
 using PTS.Infrastructure.Persistence.Seedings;
 using PTS.Infrastructure.Security;
-using SE.Application.Abstractions.Security;
 
 namespace PTS.Infrastructure;
 
