@@ -2,6 +2,7 @@ using System.Security;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using PTS.Application.Abstractions.FileStorage;
 using PTS.Application.Abstractions.Persistence;
 using PTS.Application.Abstractions.Security;
 using PTS.Application.Common.Abstractions.Security;

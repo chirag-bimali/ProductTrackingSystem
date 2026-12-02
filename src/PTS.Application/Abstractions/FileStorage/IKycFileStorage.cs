@@ -1,6 +1,6 @@
-namespace PTS.Infrastructure.FileStorage;
+namespace PTS.Application.Abstractions.FileStorage;
 
-internal interface IKycFileStorage
+public interface IKycFileStorage
 {
     Task WriteAsync(Guid key, Stream source, CancellationToken ct);
     Stream? OpenRead(Guid key);

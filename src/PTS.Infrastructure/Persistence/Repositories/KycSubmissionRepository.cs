@@ -1,9 +1,9 @@
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
+using PTS.Application.Abstractions.FileStorage;
 using PTS.Application.Abstractions.Persistence;
 using PTS.Application.Features.Kyc.Review;
 using PTS.Domain.Entities.Kyc;
-using PTS.Infrastructure.FileStorage;
 using PTS.Infrastructure.Persistence.Configurations;
 
 namespace PTS.Infrastructure.Persistence.Repositories;

@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Logging;
+using PTS.Application.Abstractions.FileStorage;
 
 namespace PTS.Infrastructure.FileStorage;
 
