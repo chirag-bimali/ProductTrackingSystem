@@ -166,10 +166,10 @@ builder.Services.AddScoped<ICurrentUser, CurrentUser>();
 
 var app = builder.Build();
 app.UseExceptionHandler();
+app.UseCors("AllowAll");
 
 app.UseAuthentication();
 app.UseAuthorization();
-app.UseCors("AllowAll");
 app.UseRequestLocalization();
 
 // Configure the HTTP request pipeline.
