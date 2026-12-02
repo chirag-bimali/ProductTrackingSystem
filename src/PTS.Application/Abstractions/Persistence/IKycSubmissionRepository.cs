@@ -1,4 +1,4 @@
-using PTS.Application.Features.Kyc.Review;
+using PTS.Application.Features.Kyc.Queries.GetKycReviewQueue;
 using PTS.Domain.Entities.Kyc;
 
 namespace PTS.Application.Abstractions.Persistence;

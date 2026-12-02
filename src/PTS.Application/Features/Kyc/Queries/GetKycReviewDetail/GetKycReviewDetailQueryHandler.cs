@@ -2,12 +2,8 @@ using PTS.Application.Abstractions.Messaging;
 using PTS.Application.Abstractions.Persistence;
 using PTS.Application.Abstractions.Security;
 using PTS.Application.Common.Response;
-using PTS.Application.Common.Security;
 
-namespace PTS.Application.Features.Kyc.Review;
-
-[RequirePermission(Permissions.Kyc.Review)]
-public sealed record GetKycReviewDetailQuery(Guid Reference) : IQuery<KycReviewDetail>;
+namespace PTS.Application.Features.Kyc.Queries.GetKycReviewDetail;
 
 public sealed class GetKycReviewDetailQueryHandler(
     IKycSubmissionRepository submissions,

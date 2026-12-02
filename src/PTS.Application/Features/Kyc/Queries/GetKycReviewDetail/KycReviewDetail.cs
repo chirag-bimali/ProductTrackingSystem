@@ -1,6 +1,6 @@
 using PTS.Domain.Entities.Kyc;
 
-namespace PTS.Application.Features.Kyc.Review;
+namespace PTS.Application.Features.Kyc.Queries.GetKycReviewDetail;
 
 public sealed record KycReviewDetail(
     Guid SubmissionReference,

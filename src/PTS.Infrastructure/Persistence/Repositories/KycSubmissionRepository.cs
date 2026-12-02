@@ -2,7 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using PTS.Application.Abstractions.FileStorage;
 using PTS.Application.Abstractions.Persistence;
-using PTS.Application.Features.Kyc.Review;
+using PTS.Application.Features.Kyc.Queries.GetKycReviewQueue;
 using PTS.Domain.Entities.Kyc;
 using PTS.Infrastructure.Persistence.Configurations;
 

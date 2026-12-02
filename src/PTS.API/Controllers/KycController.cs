@@ -4,7 +4,9 @@ using PTS.API.Contracts.Kyc;
 using PTS.Application.Abstractions.Messaging;
 using PTS.Application.Abstractions.Persistence;
 using PTS.Application.Features.Kyc;
-using PTS.Application.Features.Kyc.Review;
+using PTS.Application.Features.Kyc.Commands.DecidePersonalKyc;
+using PTS.Application.Features.Kyc.Queries.GetKycReviewDetail;
+using PTS.Application.Features.Kyc.Queries.GetKycReviewQueue;
 using PTS.Application.Features.Kyc.SubmitRetailKyc;
 
 namespace PTS.API.Controllers;
