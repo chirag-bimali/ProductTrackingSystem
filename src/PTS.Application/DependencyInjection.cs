@@ -49,8 +49,8 @@ public static class DependencyInjection
         services.AddScoped(typeof(RequestAuthentication<,>));
 
         services.Decorate(typeof(ICommandHandler<,>), typeof(ValidationCommandDecorator<,>));
-        services.Decorate(typeof(ICommandHandler<,>), typeof(AuthenticationCommandDecorator<,>));
         services.Decorate(typeof(ICommandHandler<,>), typeof(AuthorizationCommandDecorator<,>));
+        services.Decorate(typeof(ICommandHandler<,>), typeof(AuthenticationCommandDecorator<,>));
 
         services.Decorate(typeof(IQueryHandler<,>), typeof(ValidationQueryDecorator<,>));
         services.Decorate(typeof(IQueryHandler<,>), typeof(AuthorizationQueryDecorator<,>));
