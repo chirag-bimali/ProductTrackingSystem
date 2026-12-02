@@ -19,23 +19,16 @@ public class RoleSeeder(AppDbContext _db) : ISeeder
     public async Task SeedAsync(CancellationToken ct = default)
     {
         var seedRoleNameEns = Roles.Select(r => r.NameEn).ToList();
-        var seedRoleNameNps = Roles.Select(r => r.NameNp).ToList();
-        var existingRoles = await _db
+
+        var existingNameEns = await _db
             .Roles.Where(r => seedRoleNameEns.Contains(r.NameEn))
+            .Select(r => r.NameEn)
             .ToListAsync(ct);
 
-        if (existingRoles.Any())
-            return;
-
-        // now add which roles aren't already in the database
-
-        foreach (var (NameEn, NameNp) in Roles)
+        foreach (var (nameEn, nameNp) in Roles)
         {
-            if (!existingRoles.Any(r => r.NameEn == NameEn && r.NameNp == NameNp))
-            {
-                var newRole = new Role(NameEn, NameNp);
-                _db.Roles.Add(newRole);
-            }
+            if (!existingNameEns.Contains(nameEn))
+                _db.Roles.Add(new Role(nameEn, nameNp));
         }
 
         await _db.SaveChangesAsync(ct);
