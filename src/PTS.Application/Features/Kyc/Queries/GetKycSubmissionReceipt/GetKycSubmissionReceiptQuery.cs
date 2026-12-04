@@ -3,7 +3,7 @@ using PTS.Application.Abstractions.Persistence;
 using PTS.Application.Abstractions.Security;
 using PTS.Application.Common.Response;
 
-namespace PTS.Application.Features.Kyc;
+namespace PTS.Application.Features.Kyc.Queries.GetKycSubmissionReceipt;
 
 public sealed record GetKycSubmissionReceiptQuery(Guid Reference) : IQuery<KycSubmissionReceipt>;
 

@@ -11,7 +11,7 @@ namespace PTS.Infrastructure.Persistence.Repositories;
 internal sealed class KycSubmissionRepository(AppDbContext db, IKycFileStorage storage)
     : IKycSubmissionRepository
 {
-    public Task<BusinessProfile?> FindOwnedProfileAsync(
+    public Task<BusinessProfile?> FindBusinessProfileOwnedByApplicantAsync(
         Guid applicantId,
         Guid profileId,
         CancellationToken ct
@@ -23,8 +23,10 @@ internal sealed class KycSubmissionRepository(AppDbContext db, IKycFileStorage s
                 ct
             );
 
-    public Task<bool> HasInitialSubmissionAsync(Guid profileId, CancellationToken ct) =>
-        db.KycSubmissions.AnyAsync(submission => submission.BusinessProfileId == profileId, ct);
+    public Task<bool> HasKycSubmissionForBusinessProfileAsync(
+        Guid profileId,
+        CancellationToken ct
+    ) => db.KycSubmissions.AnyAsync(submission => submission.BusinessProfileId == profileId, ct);
 
     public Task<KycSubmission?> FindByRequestIdAsync(
         Guid applicantId,

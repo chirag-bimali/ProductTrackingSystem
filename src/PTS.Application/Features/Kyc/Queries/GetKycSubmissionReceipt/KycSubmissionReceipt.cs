@@ -1,7 +1,7 @@
 using PTS.Domain.Entities;
 using PTS.Domain.Entities.Kyc;
 
-namespace PTS.Application.Features.Kyc;
+namespace PTS.Application.Features.Kyc.Queries.GetKycSubmissionReceipt;
 
 public sealed record KycSubmissionReceipt(
     Guid SubmissionReference,

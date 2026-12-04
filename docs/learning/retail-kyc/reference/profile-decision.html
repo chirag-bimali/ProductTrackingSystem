@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Reference — Profile Resolution</title>
+  <link rel="stylesheet" href="../assets/styles.css">
+</head>
+<body>
+  <main class="page">
+    <header class="lesson-header">
+      <p class="kicker">Retail KYC &middot; Reference</p>
+      <h1>Profile Resolution</h1>
+      <p class="dek">One-page decision table for <code>RetailKycProfileResolution</code>. Print it, or keep it open during review.</p>
+      <p class="meta"><a href="../lessons/0001-profile-resolution.html">Lesson 0001</a> &middot; <a href="../MISSION.md">Mission</a></p>
+    </header>
+
+    <section>
+      <h2>The contract</h2>
+      <table>
+        <thead>
+          <tr>
+            <th><code>Profile</code></th>
+            <th><code>AlreadyFiled</code></th>
+            <th>Meaning</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><code>null</code></td>
+            <td><code>false</code></td>
+            <td>New business; create a profile during filing.</td>
+          </tr>
+          <tr>
+            <td>non-null</td>
+            <td><code>false</code></td>
+            <td>Reuse the validated profile.</td>
+          </tr>
+          <tr>
+            <td>non-null</td>
+            <td><code>true</code></td>
+            <td>Reconcile: replay the request or return 409.</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section>
+      <h2>Ordered guards</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>Guard</th>
+            <th>Outcome</th>
+            <th>Invariant</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>1</td>
+            <td>ID is null</td>
+            <td>Success <code>(null, false)</code></td>
+            <td>New-business filing stays possible.</td>
+          </tr>
+          <tr>
+            <td>2</td>
+            <td>Owned lookup</td>
+            <td>404</td>
+            <td>No cross-owner access; no existence leak.</td>
+          </tr>
+          <tr>
+            <td>3</td>
+            <td>Initial submission exists</td>
+            <td>Success <code>(profile, true)</code></td>
+            <td>Signal one-initial-filing; caller reconciles.</td>
+          </tr>
+          <tr>
+            <td>4</td>
+            <td>Type is not Retail</td>
+            <td>400 on <code>businessProfileId</code></td>
+            <td>Retail-only policy.</td>
+          </tr>
+          <tr>
+            <td>5</td>
+            <td>Ward or names differ</td>
+            <td>400 on the field</td>
+            <td>No divergence from the stored profile snapshot.</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section>
+      <h2>Race path</h2>
+      <ol class="sequence">
+        <li>Both requests pass the pre-check.</li>
+        <li>First commit wins.</li>
+        <li>Second insert hits <code>IX_KycSubmissions_BusinessProfileId</code>.</li>
+        <li><code>TryFileAsync</code> returns <code>false</code>.</li>
+        <li>Handler re-reads by <code>requestId</code>: replay or 409.</li>
+      </ol>
+      <div class="callout">
+        <p><strong>Pre-check is a fast path. The unique index is the invariant.</strong> Never rely on the pre-check alone.</p>
+      </div>
+    </section>
+
+    <section>
+      <h2>Review checklist</h2>
+      <ul>
+        <li>Does each guard protect a named invariant, and is that invariant enforced at the right layer?</li>
+        <li>Is &ldquo;already filed&rdquo; kept distinguishable from a validation error? If not, idempotency breaks.</li>
+        <li>Can a non-owner distinguish &ldquo;missing&rdquo; from &ldquo;not yours&rdquo;?</li>
+        <li>Does the API contract match the field-matching rules?</li>
+        <li>Is the two-layer race protection documented, or only implicit in code?</li>
+      </ul>
+    </section>
+
+    <section>
+      <h2>Terms</h2>
+      <p><strong>Applicant</strong>: the registered user whose identity is verified and who owns the Business Profile. <strong>Business Profile</strong>: one legal business entity with one primary location. <strong>KYC Submission</strong>: a grouped first-time filing containing separate Personal and Business KYC Applications. <strong>Business KYC Application</strong>: a versioned request to verify one Business Profile, snapshotted from that profile.</p>
+    </section>
+
+    <footer>
+      <p><a href="../../../../src/PTS.Application/Features/Kyc/Commands/SubmitRetailKyc/Filing/RetailKycProfileResolution.cs">Source</a> &middot; <a href="../../../../tests/PTS.API.Tests/Kyc/RetailKycTests.cs">Tests</a> &middot; <a href="../../../retail-kyc.md">API contract</a> &middot; <a href="../../../../GLOSSARY.md">Project glossary</a></p>
+    </footer>
+  </main>
+</body>
+</html>

@@ -3,11 +3,13 @@ using Microsoft.AspNetCore.Mvc;
 using PTS.API.Contracts.Kyc;
 using PTS.Application.Abstractions.Messaging;
 using PTS.Application.Abstractions.Persistence;
-using PTS.Application.Features.Kyc;
 using PTS.Application.Features.Kyc.Commands.DecidePersonalKyc;
+using PTS.Application.Features.Kyc.Commands.SubmitRetailKyc;
+using PTS.Application.Features.Kyc.Commands.SubmitRetailKyc.Evidence;
+using PTS.Application.Features.Kyc.Queries.DownloadKycEvidence;
 using PTS.Application.Features.Kyc.Queries.GetKycReviewDetail;
 using PTS.Application.Features.Kyc.Queries.GetKycReviewQueue;
-using PTS.Application.Features.Kyc.SubmitRetailKyc;
+using PTS.Application.Features.Kyc.Queries.GetKycSubmissionReceipt;
 
 namespace PTS.API.Controllers;
 

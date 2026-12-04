@@ -1,6 +1,7 @@
 using PTS.Application.Abstractions.Messaging;
+using PTS.Application.Features.Kyc.Queries.GetKycSubmissionReceipt;
 
-namespace PTS.Application.Features.Kyc.SubmitRetailKyc;
+namespace PTS.Application.Features.Kyc.Commands.SubmitRetailKyc;
 
 public sealed record RetailKycFields(
     Guid RequestId,
@@ -17,7 +18,22 @@ public sealed record RetailKycFields(
     int BusinessPrimaryWardId,
     string ShopRegistrationNumber,
     string PanVatNumber
-);
+)
+{
+    public const int MaximumTextLength = 200;
+
+    public RetailKycFields Normalize() =>
+        this with
+        {
+            LegalNameEn = LegalNameEn.Trim(),
+            LegalNameNp = LegalNameNp.Trim(),
+            CitizenshipNumber = CitizenshipNumber.Trim(),
+            BusinessNameEn = BusinessNameEn.Trim(),
+            BusinessNameNp = BusinessNameNp.Trim(),
+            ShopRegistrationNumber = ShopRegistrationNumber.Trim(),
+            PanVatNumber = PanVatNumber.Trim(),
+        };
+}
 
 public sealed record SubmitRetailKycCommand(
     RetailKycFields Fields,
@@ -31,10 +47,3 @@ public sealed record KycUpload(
     long Length,
     Func<Stream> OpenReadStream
 );
-
-public static class RetailKycUploadLimits
-{
-    public const int MaximumFileBytes = 5 * 1024 * 1024;
-    public const int MaximumTotalFileBytes = 25 * 1024 * 1024;
-    public const int MaximumRequestBytes = 26 * 1024 * 1024;
-}

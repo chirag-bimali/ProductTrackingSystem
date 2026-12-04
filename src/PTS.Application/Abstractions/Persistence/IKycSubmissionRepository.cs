@@ -5,12 +5,12 @@ namespace PTS.Application.Abstractions.Persistence;
 
 public interface IKycSubmissionRepository
 {
-    Task<BusinessProfile?> FindOwnedProfileAsync(
+    Task<BusinessProfile?> FindBusinessProfileOwnedByApplicantAsync(
         Guid applicantId,
         Guid profileId,
         CancellationToken ct
     );
-    Task<bool> HasInitialSubmissionAsync(Guid profileId, CancellationToken ct);
+    Task<bool> HasKycSubmissionForBusinessProfileAsync(Guid profileId, CancellationToken ct);
     Task<KycSubmission?> FindByRequestIdAsync(
         Guid applicantId,
         Guid requestId,

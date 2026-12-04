@@ -220,6 +220,14 @@ public sealed class RetailKycTests(KycApiFixture api) : IClassFixture<KycApiFixt
             await AssertValidationFieldAsync(response, requiredFile.Field);
         }
 
+        var whitespaceName = new Dictionary<string, string>(valid)
+        {
+            ["requestId"] = Guid.NewGuid().ToString(),
+            ["legalNameEn"] = "   ",
+        };
+        using var whitespaceResponse = await FileAsync(client, whitespaceName, evidence);
+        await AssertValidationFieldAsync(whitespaceResponse, "legalNameEn");
+
         using var corrected = await FileAsync(client, valid, evidence);
         var receipt = await ReadDataAsync(corrected, HttpStatusCode.Created);
         Assert.NotEqual(Guid.Empty, receipt.GetProperty("submissionReference").GetGuid());

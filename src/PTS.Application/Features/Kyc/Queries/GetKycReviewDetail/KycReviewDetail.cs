@@ -1,3 +1,4 @@
+using PTS.Application.Features.Kyc.Queries.GetKycSubmissionReceipt;
 using PTS.Domain.Entities.Kyc;
 
 namespace PTS.Application.Features.Kyc.Queries.GetKycReviewDetail;

@@ -5,7 +5,7 @@ using PTS.Application.Common.Response;
 using PTS.Application.Common.Security;
 using SE.Application.Abstractions.Security;
 
-namespace PTS.Application.Features.Kyc;
+namespace PTS.Application.Features.Kyc.Queries.DownloadKycEvidence;
 
 public sealed record DownloadKycEvidenceQuery(Guid Reference, Guid DocumentId, int PageNumber)
     : IQuery<KycEvidenceFile>;

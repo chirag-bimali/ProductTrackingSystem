@@ -1,0 +1,270 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Lesson 0001 — The Profile Decision</title>
+  <link rel="stylesheet" href="../assets/styles.css">
+  <script src="../assets/quiz.js" defer></script>
+</head>
+<body>
+  <main class="page">
+    <header class="lesson-header">
+      <p class="kicker">Retail KYC &middot; Lesson 0001 &middot; Design review</p>
+      <h1>The Profile Decision</h1>
+      <p class="dek">How <code>RetailKycProfileResolution</code> turns an optional profile ID into three distinct outcomes &mdash; and why the design keeps &ldquo;already filed&rdquo; out of the error path.</p>
+      <p class="meta">Mission: review the design &middot; about 12 minutes &middot; <a href="../reference/profile-decision.html">one-page reference</a></p>
+    </header>
+
+    <section>
+      <h2>1. The question behind the file</h2>
+      <p>A Retail KYC filing may name an existing Business Profile, or omit the ID. Before writing anything, the server must resolve two things:</p>
+      <ol>
+        <li><strong>Which Business Profile</strong> will this KYC Submission attach to?</li>
+        <li><strong>May this Applicant file against it now?</strong></li>
+      </ol>
+      <p>The second question is not a yes/no. &ldquo;This profile already has an initial filing&rdquo; can mean the client is retrying, or that a different request won the race. If the resolver treated that as an error, the handler could not tell the two apart &mdash; and could never replay the original receipt.</p>
+    </section>
+
+    <section>
+      <h2>2. The three-state contract</h2>
+      <table>
+        <thead>
+          <tr>
+            <th><code>Profile</code></th>
+            <th><code>AlreadyFiled</code></th>
+            <th>Meaning</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><code>null</code></td>
+            <td><code>false</code></td>
+            <td>No profile selected; create a new one during filing.</td>
+          </tr>
+          <tr>
+            <td>non-null</td>
+            <td><code>false</code></td>
+            <td>Existing profile, validated; reuse it.</td>
+          </tr>
+          <tr>
+            <td>non-null</td>
+            <td><code>true</code></td>
+            <td>Profile already has an initial filing; the caller reconciles replay versus conflict.</td>
+          </tr>
+          <tr>
+            <td><code>null</code></td>
+            <td><code>true</code></td>
+            <td>Unreachable.</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <div class="callout">
+        <p><strong>The type is the design.</strong> <code>AlreadyFiled</code> sits inside success because it is a state to reconcile, not a validation failure. Collapsing it into <code>Err</code> would erase the difference between a retry and a lost race.</p>
+      </div>
+    </section>
+
+    <section>
+      <h2>3. The ordered guards</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>Order</th>
+            <th>Guard</th>
+            <th>Outcome</th>
+            <th>Invariant</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>1</td>
+            <td><code>BusinessProfileId</code> is null</td>
+            <td>Success: <code>(null, false)</code></td>
+            <td>First-time business filing remains possible.</td>
+          </tr>
+          <tr>
+            <td>2</td>
+            <td>Owned profile lookup</td>
+            <td>404 <code>kyc.business_profile_not_found</code></td>
+            <td>No cross-owner access; profile existence is not disclosed.</td>
+          </tr>
+          <tr>
+            <td>3</td>
+            <td>Initial submission exists</td>
+            <td>Success: <code>(profile, true)</code></td>
+            <td>One initial filing per profile is signalled to the caller.</td>
+          </tr>
+          <tr>
+            <td>4</td>
+            <td>Type is not Retail</td>
+            <td>400 on <code>businessProfileId</code></td>
+            <td>This policy files Retail profiles only.</td>
+          </tr>
+          <tr>
+            <td>5</td>
+            <td>Ward or names differ</td>
+            <td>400 on the offending field</td>
+            <td>Filing data must not diverge from the stored profile.</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <p><strong>Ownership is a query predicate, not a post-fetch check.</strong> <code>FindOwnedProfileAsync</code> filters on <code>OwnerId</code> and <code>Id</code>, so a profile owned by someone else is indistinguishable from a missing one: both return 404. That is information hiding, not an accident.</p>
+
+      <p><strong>Already-filed is decided before type and field matching.</strong> A concurrent request may carry stale form data. If name validation ran first, the client would get a misleading 400 when the real situation is &ldquo;your request lost a race.&rdquo; The handler then re-reads by <code>requestId</code>: same request and fingerprint means replay; a different request means 409.</p>
+
+      <p><strong>Names and ward are checked because the application snapshots them.</strong> <code>BusinessKycApplication</code> copies the profile&rsquo;s names and ward into the versioned application (ADR 0001). Without this guard, a client could send a profile ID plus different names, and the filing would silently record the old profile values.</p>
+    </section>
+
+    <section>
+      <h2>4. A worked example</h2>
+      <p>Aisha owns profile <strong>P</strong> &mdash; &ldquo;Himalayan Tea House&rdquo;, ward 12.</p>
+      <table>
+        <thead>
+          <tr>
+            <th>Request</th>
+            <th>Reaches this resolver?</th>
+            <th>Result</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>First filing, <code>R1</code>, P, matching fields</td>
+            <td>Yes</td>
+            <td><code>(P, false)</code>; submission S1 is created.</td>
+          </tr>
+          <tr>
+            <td>Retry with <code>R1</code></td>
+            <td>No; the handler replays by <code>requestId</code> first.</td>
+            <td>201 with the stored receipt.</td>
+          </tr>
+          <tr>
+            <td>New <code>R2</code>, P</td>
+            <td>Yes</td>
+            <td><code>(P, true)</code>; handler finds no R2, returns 409.</td>
+          </tr>
+          <tr>
+            <td>New request, P not owned by Aisha</td>
+            <td>Yes</td>
+            <td>404.</td>
+          </tr>
+          <tr>
+            <td>New request, P plus a different business name</td>
+            <td>Yes</td>
+            <td>400 &mdash; unless P is already filed, then 409.</td>
+          </tr>
+        </tbody>
+      </table>
+      <p class="note">The last row is the ordering lesson: already-filed wins over field validation.</p>
+    </section>
+
+    <section>
+      <h2>5. Two layers of protection</h2>
+      <p>The pre-check at <code>RetailKycProfileResolution.cs:28</code> is a <strong>fast path</strong>, not the guarantee. It avoids staging and writing evidence files before discovering the profile is taken, and it gives a clean 409 path. But it is a time-of-check/time-of-use read: two requests can both see &ldquo;not filed.&rdquo;</p>
+      <p>The guarantee is the unique index <code>IX_KycSubmissions_BusinessProfileId</code> on <code>KycSubmissions.BusinessProfileId</code>. <code>TryFileAsync</code> translates a unique violation into <code>false</code>; the handler then reconciles.</p>
+
+      <ol class="sequence">
+        <li>R1 and R2 both pass <code>HasInitialSubmissionAsync</code> &mdash; each believes it is first.</li>
+        <li>R1 commits submission S1 against P.</li>
+        <li>R2&rsquo;s insert violates the unique index.</li>
+        <li><code>TryFileAsync</code> returns <code>false</code>.</li>
+        <li>The handler calls <code>ResolveLostRaceAsync</code>.</li>
+        <li>Same <code>requestId</code> and fingerprint: replay. Otherwise: 409 <code>kyc.business_profile_already_filed</code>.</li>
+      </ol>
+
+      <div class="lens">
+        <h3>Design-review lens: keep the pre-check?</h3>
+        <p><strong>Yes, with a caveat.</strong> It saves unnecessary evidence writes and keeps the common conflict path exception-free. But the index is the invariant. A future refactor that removes the index because &ldquo;the pre-check covers it&rdquo; breaks the guarantee under concurrency.</p>
+      </div>
+    </section>
+
+    <section>
+      <h2>6. What would break if you changed it</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>Change</th>
+            <th>Consequence</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>Make a missing ID an error</td>
+            <td>First-time business filings become impossible; the factory&rsquo;s new-profile path is unreachable.</td>
+          </tr>
+          <tr>
+            <td>Return <code>Conflict</code> directly from the already-filed guard</td>
+            <td>Retries can no longer replay; idempotency is lost.</td>
+          </tr>
+          <tr>
+            <td>Move already-filed below name and ward checks</td>
+            <td>Stale concurrent requests return 400 instead of replay or 409; the API becomes timing-dependent.</td>
+          </tr>
+          <tr>
+            <td>Drop <code>OwnerId</code> from the lookup</td>
+            <td>An Applicant can file against another owner&rsquo;s profile, or the error leaks its existence.</td>
+          </tr>
+          <tr>
+            <td>Remove the unique index</td>
+            <td>Two concurrent requests can both create an initial filing for one profile.</td>
+          </tr>
+          <tr>
+            <td>Treat the pre-check as the only guard</td>
+            <td>A check-then-act race lets both requests through.</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <div class="lens">
+        <h3>Review prompts</h3>
+        <ul>
+          <li>Is 404 the right contract for a non-owned profile, or should it be 403? The current choice hides existence.</li>
+          <li>Should an already-filed profile with mismatched fields return 409 or 400? The current choice favours idempotency over actionable input feedback.</li>
+          <li>Is <code>AlreadyFiled</code> the right name for &ldquo;has an initial submission; caller reconciles&rdquo;?</li>
+          <li>Why is there no ADR for the two-layer race protection? Documentation gap, or intentional?</li>
+        </ul>
+      </div>
+    </section>
+
+    <section>
+      <h2>7. Retrieval check</h2>
+      <p>Answer before clicking. The feedback is the lesson.</p>
+      <noscript><p class="note">Enable JavaScript for instant feedback, or bring your answer to the next session.</p></noscript>
+
+      <div class="quiz" data-quiz data-explanation="The already-filed check at line 28 runs before the name check at line 43. With a new requestId, the handler cannot replay, so it returns kyc.business_profile_already_filed.">
+        <h3>Check 1 &mdash; predict the outcome</h3>
+        <p>A profile is already filed. A client sends a <em>new</em> <code>requestId</code> with a business name that no longer matches the stored profile. What comes back?</p>
+        <div class="quiz-options">
+          <button class="quiz-option" type="button" data-correct="false">A 400 response</button>
+          <button class="quiz-option" type="button" data-correct="true">A 409 response</button>
+          <button class="quiz-option" type="button" data-correct="false">A 201 response</button>
+        </div>
+        <p class="quiz-feedback" role="status" aria-live="polite" hidden></p>
+      </div>
+
+      <div class="quiz" data-quiz data-explanation="The pre-check can race. IX_KycSubmissions_BusinessProfileId rejects the second insert, and TryFileAsync turns that into false so the handler can reconcile.">
+        <h3>Check 2 &mdash; name the authority</h3>
+        <p>Which layer actually guarantees one initial filing per profile when two requests race?</p>
+        <div class="quiz-options">
+          <button class="quiz-option" type="button" data-correct="true">The database index</button>
+          <button class="quiz-option" type="button" data-correct="false">The pre-check query</button>
+          <button class="quiz-option" type="button" data-correct="false">The receipt replay</button>
+        </div>
+        <p class="quiz-feedback" role="status" aria-live="polite" hidden></p>
+      </div>
+    </section>
+
+    <section>
+      <h2>8. Primary source and next step</h2>
+      <p>Read the executable spec first: <code>Different_requests_for_one_existing_profile_cannot_both_file</code> and <code>Only_the_owner_can_file_for_an_existing_profile_or_read_its_receipt</code> in <a href="../../../../tests/PTS.API.Tests/Kyc/RetailKycTests.cs">RetailKycTests.cs</a>. Then read the filing contract in <a href="../../../retail-kyc.md">docs/retail-kyc.md</a>, lines 11&ndash;32.</p>
+      <p>Next lesson candidates: request fingerprinting and receipt replay, commit semantics in <code>TryFileAsync</code>, or drafting the missing ADR for this policy. Tell your teacher which question you want to chase.</p>
+    </section>
+
+    <footer>
+      <p><a href="../MISSION.md">Mission</a> &middot; <a href="../reference/profile-decision.html">Reference</a> &middot; <a href="../NOTES.md">Workspace notes</a></p>
+      <p>Ask follow-up questions at any time &mdash; the agent is your teacher.</p>
+    </footer>
+  </main>
+</body>
+</html>
