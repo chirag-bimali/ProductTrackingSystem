@@ -15,7 +15,6 @@ public sealed class RolePermissionSeeder(AppDbContext db) : ISeeder
     private static readonly string[] localAdminPermissions =
     [
         Permissions.LocalAdmin.Access,
-        Permissions.Kyc.Review,
     ];
 
     public async Task SeedAsync(CancellationToken ct = default)

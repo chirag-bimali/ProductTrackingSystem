@@ -2,11 +2,9 @@ using System.Security;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using PTS.Application.Abstractions.FileStorage;
 using PTS.Application.Abstractions.Persistence;
 using PTS.Application.Abstractions.Security;
 using PTS.Application.Common.Abstractions.Security;
-using PTS.Infrastructure.FileStorage;
 using PTS.Infrastructure.Persistence;
 using PTS.Infrastructure.Persistence.Repositories;
 using PTS.Infrastructure.Persistence.Seedings;
@@ -35,7 +33,6 @@ public static class DependencyInjection
         services.AddScoped<IUnitRepository, UnitRepository>();
         services.AddScoped<IMaterialCategoryRepository, MaterialCategoryRepository>();
         services.AddScoped<IMaterialRepository, MaterialRepository>();
-        services.AddScoped<IKycSubmissionRepository, KycSubmissionRepository>();
 
         services.AddSingleton<IPasswordHasher, BcryptPasswordHasher>();
         services.AddSingleton<IJwtTokenService, JwtTokenService>();
@@ -46,11 +43,5 @@ public static class DependencyInjection
         services.AddScoped<IProductRepository, ProductRepository>();
 
         return services;
-    }
-
-    public static IServiceCollection AddKycStorage(this IServiceCollection services, string? rootPath, string contentRootPath, string? webRootPath)
-    {
-        return services.AddSingleton<IKycFileStorage>(provider => new LocalKycFileStorage(
-            rootPath, contentRootPath, webRootPath, provider.GetRequiredService<ILogger<LocalKycFileStorage>>()));
     }
 }

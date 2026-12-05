@@ -65,9 +65,4 @@ public static class Permissions
         public const string Create = "local_admin.create";
         public const string ReadAll = "local_admin.read_all";
     }
-
-    public static class Kyc
-    {
-        public const string Review = "kyc.review";
-    }
 }

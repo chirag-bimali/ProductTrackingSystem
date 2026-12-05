@@ -12,8 +12,8 @@ using PTS.Infrastructure.Persistence;
 namespace PTS.Infrastructure.Persistence.DatabaseMigrations
 {
     [DbContext(typeof(AppDbContext))]
-    [Migration("20261201093349_PreKycBaseline")]
-    partial class PreKycBaseline
+    [Migration("20261205090419_InitialCreate")]
+    partial class InitialCreate
     {
         /// <inheritdoc />
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
