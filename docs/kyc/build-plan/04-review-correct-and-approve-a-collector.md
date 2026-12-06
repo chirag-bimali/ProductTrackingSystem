@@ -1,0 +1,176 @@
+# D. Review, correct, and approve a Collector
+
+[Build plan and verification instructions](../build-plan.md) · P23–P37
+
+Use two local admins assigned to Kathmandu and one assigned to Lalitpur. Save the review version returned on each detail read.
+
+<a name="phase-23"></a>
+### 23. Read a municipality’s pending queue
+
+Implement the first GetReviewQueue projection for Collectors. Resolve the reviewer municipality from the signed-in LocalAdmin assignment.
+
+- [ ] **Verify** Create a pending Collector in each municipality and a draft in Kathmandu. Kathmandu’s admin sees only the Kathmandu pending person. An applicant account cannot read the queue.
+
+**Depends on** [P19](03-submit-a-collector-application.md#phase-19)
+
+**Read** [Queue · step 1, eligibility](../local-admin-review.md#rule-queue-filter) · [Queue · step 5, read scope](../local-admin-review.md#rule-queue-access) · [HTTP surface · authenticated actor paragraph](../implementation.md#rule-authority)
+
+<a name="phase-24"></a>
+### 24. Open a Collector without claiming the review
+
+Return GetApplicantReview with editable-action eligibility, current version, and allowed file references. Opening it is a read.
+
+- [ ] **Verify** Two Kathmandu admins open the same Collector. Both receive the same pending version and no history row is created. A Lalitpur admin cannot read those details by supplying Hari’s ID.
+
+**Depends on** [P23](#phase-23)
+
+**Read** [Queries · GetApplicantReview row](../implementation.md#rule-detail-read) · [Scenario · Two admins open the same application](../acceptance-scenarios.md#scenario-opening-review) · [Common fields · Version row](../domain-model.md#rule-version)
+
+<a name="phase-25"></a>
+### 25. Read original evidence as the assigned reviewer
+
+Add the reviewer branch to the protected document read. Scope it to the case assigned for personal review.
+
+- [ ] **Verify** Kathmandu’s admin opens Hari’s front image. Another municipality and an unrelated owner request the same file ID and receive no bytes.
+
+**Depends on** [P12](02-attach-personal-evidence.md#phase-12), [P24](#phase-24)
+
+**Read** [Queries · open document row](../implementation.md#rule-file-read) · [Queue · step 5, read scope](../local-admin-review.md#rule-queue-access)
+
+<a name="phase-26"></a>
+### 26. Render the person-first Collector queue
+
+Display each eligible Collector once with an Open review action. Opening a Collector shows the personal panel only.
+
+- [ ] **Verify** Open Hari from the list and return. His row is still pending and the detail screen contains his identity fields with no business panel.
+
+**Depends on** [P23](#phase-23), [P24](#phase-24)
+
+**Read** [Admin review · two-panel wireframe](../local-admin-review.md#one-applicant-two-panels) · [Scenario · Two admins open the same application](../acceptance-scenarios.md#scenario-opening-review)
+
+<a name="phase-27"></a>
+### 27. Compare both sides of the card with the form
+
+Show the selected citizenship image alongside the entered name, birth date and number. Keep the person and form selected when switching sides.
+
+- [ ] **Verify** As the assigned admin, switch from front to back. The image changes while Hari’s entered fields remain visible. On a narrow viewport both are readable in the same review.
+
+**Depends on** [P25](#phase-25), [P26](#phase-26)
+
+**Read** [Scenario · Compare citizenship image with personal fields](../acceptance-scenarios.md#scenario-card-compare) · [Admin review · two-panel wireframe](../local-admin-review.md#one-applicant-two-panels)
+
+<a name="phase-28"></a>
+### 28. Persist a review decision record
+
+Add the append-only decision record and mapping for an application, decision, reviewer, municipality, reason and timestamp. Validate the reviewed application link.
+
+- [ ] **Verify** Round-trip a rejection, then append a later approval for the same personal ID. Read both in order with their distinct reviewers and original municipalities. A history entry with no owning application is refused.
+
+**Depends on** [P02](01-save-and-reopen-a-collector-draft.md#phase-02)
+
+**Read** [Related records · KycReviewHistory row](../domain-model.md#rule-history) · [History and retries · same-application rule](../application-lifecycle.md#rule-no-old-files)
+
+<a name="phase-29"></a>
+### 29. Reject personal KYC with a reason
+
+Implement RejectKyc for an assigned, pending personal application with an expected version. Save the status, nonblank reason and history together, releasing the number as part of rejection.
+
+- [ ] **Verify** Reject a blank reason and a request from the wrong municipality without writing history. Reject as the assigned admin with a reason. Verify one decision, the owner can edit, and another account can now reserve the number.
+
+**Depends on** [P18](03-submit-a-collector-application.md#phase-18), [P24](#phase-24), [P28](#phase-28)
+
+**Read** [Concurrent writes · review transaction row](../implementation.md#rule-decision-tx) · [Scenario · Release and recheck after rejection](../acceptance-scenarios.md#scenario-released-number)
+
+<a name="phase-30"></a>
+### 30. Approve personal KYC for a Collector
+
+Implement the separate ApproveKyc handler. Persist approval and one history entry while maintaining the citizenship reservation.
+
+- [ ] **Verify** Approve a pending Collector. Verify the actor, decision time and municipality, one approved personal application, zero businesses, and the same number blocked for a different account.
+
+**Depends on** [P18](03-submit-a-collector-application.md#phase-18), [P24](#phase-24), [P28](#phase-28)
+
+**Read** [Scenario · Collector’s home municipality](../acceptance-scenarios.md#scenario-collector-submit) · [Scenario · Reservation after approval](../acceptance-scenarios.md#scenario-approved-number) · [Concurrent writes · review transaction row](../implementation.md#rule-decision-tx)
+
+<a name="phase-31"></a>
+### 31. Settle competing reviews once
+
+Condition both decision writes on the current version, municipality and pending state. Return the winning outcome or a refresh conflict to the losing caller.
+
+- [ ] **Verify** Load one version in two admin sessions. Race approval and rejection from a synchronization point. Either outcome may win. Exactly one status transition and one decision entry commit.
+
+**Depends on** [P29](#phase-29), [P30](#phase-30)
+
+**Read** [Scenario · Two admins try to decide](../acceptance-scenarios.md#scenario-review-race) · [Common fields · Version row](../domain-model.md#rule-version) · [Concurrent writes · review transaction row](../implementation.md#rule-decision-tx)
+
+<a name="phase-32"></a>
+### 32. Correct and resubmit personal KYC
+
+Reuse SubmitKyc on a rejected personal application. Revalidate fields and citizenship availability, update routing on submission, and append future decisions to the same application.
+
+- [ ] **Verify** Reject Hari’s identity, move his home municipality, replace one photo and save. Only after Resubmit does the case enter the new queue. IDs and the first decision stay intact. Repeat with a number someone else has since reserved and confirm resubmission fails.
+
+**Depends on** [P14](02-attach-personal-evidence.md#phase-14), [P19](03-submit-a-collector-application.md#phase-19), [P29](#phase-29)
+
+**Read** [Corrections · Collector and owner routing paragraph](../application-lifecycle.md#rule-collector-correction) · [Scenario · Release and recheck after rejection](../acceptance-scenarios.md#scenario-released-number) · [History and retries · same-application rule](../application-lifecycle.md#rule-no-old-files)
+
+<a name="phase-33"></a>
+### 33. Reject a stale decision after resubmission
+
+Carry the expected review version across the API boundary and advance it before a corrected application re-enters review.
+
+- [ ] **Verify** Ram opens version 1. Sita rejects it. Hari resubmits to the same municipality. Ram’s version 1 approval fails even though the application is pending again. Reloading lets Ram decide the corrected version.
+
+**Depends on** [P31](#phase-31), [P32](#phase-32)
+
+**Read** [Scenario · Stale action after resubmission](../acceptance-scenarios.md#scenario-stale-resubmission) · [Common fields · Version row](../domain-model.md#rule-version)
+
+<a name="phase-34"></a>
+### 34. Wire the admin’s two decision controls
+
+Add independent Approve and Reject actions on the personal panel. Reject prompts for a reason. Refresh the queue and show a stale-result message when needed.
+
+- [ ] **Verify** Save a rejection with a reason from the browser. Hari leaves the queue. A second browser showing the old version displays the saved outcome or requests reload without adding history.
+
+**Depends on** [P26](#phase-26), [P29](#phase-29), [P30](#phase-30), [P31](#phase-31)
+
+**Read** [Scenario · Two admins try to decide](../acceptance-scenarios.md#scenario-review-race) · [Scenario · Last review for a person](../acceptance-scenarios.md#scenario-empty-queue)
+
+<a name="phase-35"></a>
+### 35. Show the applicant their correction path
+
+Display the saved rejection reason, reopen the rejected application, and bind Resubmit to the same submit handler.
+
+- [ ] **Verify** From the applicant UI, fix only the citizenship back. Save and refresh, then resubmit. The front and photo survive, the personal ID is unchanged, and the form becomes read-only again.
+
+**Depends on** [P22](03-submit-a-collector-application.md#phase-22), [P32](#phase-32)
+
+**Read** [Corrections · step 2, when saving becomes resubmission](../application-lifecycle.md#rule-resubmit) · [History and retries · same-application rule](../application-lifecycle.md#rule-no-old-files) · [Scenario · Empty slot after removing a file](../acceptance-scenarios.md#scenario-remove-file)
+
+<a name="phase-36"></a>
+### 36. Show the prior reason to the next reviewer
+
+In a resubmitted detail view, place the last rejection reason next to the current evidence.
+
+- [ ] **Verify** As a different assigned admin, open Hari’s corrected application and see the old reason beside the new back image. Reading history still returns the original reviewer and time.
+
+**Depends on** [P27](#phase-27), [P32](#phase-32)
+
+**Read** [Correction review · step 4, previous reason](../local-admin-review.md#rule-reason-display) · [Scenario · Previous reason beside current files](../acceptance-scenarios.md#scenario-previous-reason)
+
+<a name="phase-37"></a>
+### 37. Apply the Collector access rule
+
+Use approved personal KYC when checking a Collector’s access to a feature requiring approval. Keep authentication, the profile and KYC available while pending.
+
+- [ ] **Verify** Exercise the same protected operation or its authorization policy before and after approval as Hari. Access changes only after approval. Recheck a Customer’s existing role-appropriate access without creating a KYC case.
+
+**Depends on** [P30](#phase-30)
+
+**Read** [Ownership · sign-in and access paragraph](../README.md#rule-kyc-gate) · [Routing · Customer exemption sentence](../README.md#rule-exempt)
+
+## Milestone check
+
+Run the Collector journey in the applicant and admin UIs. Reject once, replace the back, resubmit, and approve. Keep the same case ID, three current files, two decisions, and zero businesses.
+
+[Previous milestone](03-submit-a-collector-application.md) · [Plan index](../build-plan.md) · [Next milestone](05-onboard-one-retail-business.md)

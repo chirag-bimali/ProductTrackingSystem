@@ -61,3 +61,6 @@ nunit-*.xml
 temp
 .vscode
 Migrations
+
+# Local tooling
+/count_tokens.py
