@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using PTS.Domain.Entities.Materials;
 using PTS.Domain.Entities;
 using PTS.Domain.Entities.Identities;
+using PTS.Domain.Entities.Kyc;
 
 namespace PTS.Infrastructure.Persistence;
 
@@ -13,6 +14,7 @@ public class AppDbContext(
     public DbSet<Product> Products => Set<Product>();
     public DbSet<Role> Roles => Set<Role>();
     public DbSet<User> Users => Set<User>();
+    public DbSet<PersonalKycApplication> PersonalKycApplications => Set<PersonalKycApplication>();
     public DbSet<LocalAdmin> LocalAdmins => Set<LocalAdmin>();
     public DbSet<Factory> Factories => Set<Factory>();
     public DbSet<Location> Locations => Set<Location>();
