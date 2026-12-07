@@ -1,18 +1,58 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using PTS.Application.Abstractions.Messaging;
+using PTS.Application.Common.Response;
+using PTS.Application.Features.Kyc;
 using PTS.Application.Features.Kyc.Commands.SaveKycDraft;
+using PTS.Application.Features.Kyc.Commands.UploadKycDocument;
 using PTS.Application.Features.Kyc.Queries.GetMyKyc;
+using PTS.Domain.Entities.Kyc;
 
 namespace PTS.API.Controllers;
 
 [Authorize]
 public sealed class KycController(IDispatcher dispatcher) : ApiControllerBase
 {
+    public sealed record DocumentUpload(KycDocumentType Slot, IFormFile File);
+
+    [HttpPost("cases/{caseId:guid}/documents")]
+    [Consumes("multipart/form-data")]
+    public async Task<IActionResult> UploadDocument(
+        Guid caseId,
+        [FromForm] DocumentUpload upload,
+        CancellationToken ct
+    )
+    {
+        if (upload.File.Length > KycDocumentFilePolicy.MaxImageBytes)
+            return ToError(
+                Error.Validation(
+                    "kyc.file_too_large",
+                    "The image exceeds the 5 MB per-image limit."
+                )
+            );
+
+        using var buffer = new MemoryStream((int)upload.File.Length);
+        await upload.File.CopyToAsync(buffer, ct);
+        var command = new UploadKycDocumentCommand(
+            caseId,
+            upload.Slot,
+            upload.File.FileName,
+            buffer.GetBuffer()
+        );
+        var result = await dispatcher.DispatchCommand<
+            UploadKycDocumentCommand,
+            UploadedKycDocument
+        >(command, ct);
+        return FromResult(result);
+    }
+
     [HttpGet("me")]
     public async Task<IActionResult> GetMyKyc(CancellationToken ct)
     {
-        var result = await dispatcher.DispatchQuery<GetMyKycQuery, MyKycDraft>(new GetMyKycQuery(), ct);
+        var result = await dispatcher.DispatchQuery<GetMyKycQuery, MyKycDraft>(
+            new GetMyKycQuery(),
+            ct
+        );
         return FromResult(result);
     }
 

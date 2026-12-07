@@ -1,4 +1,4 @@
-namespace SE.Application.Abstractions.Security;
+namespace PTS.Application.Abstractions.Security;
 
 public interface IPermissionService
 {

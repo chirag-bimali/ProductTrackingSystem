@@ -48,7 +48,9 @@ Use one configured maximum corresponding to 5 MB per image. Reuse the same byte 
 
 Connect UploadKycDocument to private storage and the current slot. Bind it to an owned editable draft and publish the reference only after the bytes are available.
 
-- [ ] **Verify** Upload a front image, close the page, and retrieve its metadata from GetMyKyc. Simulate a failed storage write and confirm no successful reference is returned or saved.
+- [x] **Verify** Upload a front image, close the page, and retrieve its metadata from GetMyKyc. Simulate a failed storage write and confirm no successful reference is returned or saved.
+
+  **Result** Hari posted a JPEG as multipart fields `Slot=CitizenshipFront` and `File` to `POST /api/kyc/cases/{caseId}/documents`. The private file matched the original bytes, and a fresh login returned the same document ID through `GET /api/kyc/me`. Maya received 404 for Hari’s case. With the configured storage directory unavailable, a back upload returned `kyc.storage_failed`; PostgreSQL retained only the front reference.
 
 **Depends on** [P08](#phase-08), [P09](#phase-09), [P10](#phase-10)
 

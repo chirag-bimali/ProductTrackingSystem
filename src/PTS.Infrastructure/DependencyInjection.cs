@@ -9,7 +9,8 @@ using PTS.Infrastructure.Persistence;
 using PTS.Infrastructure.Persistence.Repositories;
 using PTS.Infrastructure.Persistence.Seedings;
 using PTS.Infrastructure.Security;
-using SE.Application.Abstractions.Security;
+using PTS.Infrastructure.Storage;
+using PTS.Application.Abstractions.Storage;
 
 namespace PTS.Infrastructure;
 
@@ -25,6 +26,8 @@ public static class DependencyInjection
 
         services.AddScoped<IUnitOfWork, UnitOfWork>();
         services.AddScoped<IKycDraftRepository, KycDraftRepository>();
+        services.AddSingleton<IPrivateFileStore, LocalPrivateFileStore>();
+        services.AddScoped<IKycDocumentWriter, KycDocumentWriter>();
         services.AddScoped<IUserRepository, UserRepository>();
         services.AddScoped<IUserRoleRepository, UserRoleRepository>();
         services.AddScoped<IRoleRepository, RoleRepository>();

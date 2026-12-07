@@ -5,6 +5,7 @@ using PTS.Application.Common.Response;
 using PTS.Application.Features.Kyc.Commands.SaveKycDraft;
 using PTS.Application.Features.Kyc.Queries.GetMyKyc;
 using PTS.Domain.Entities.Kyc;
+using PTS.Application.Features.Kyc;
 
 namespace PTS.Infrastructure.Persistence.Repositories;
 
@@ -19,7 +20,11 @@ public sealed class KycDraftRepository(AppDbContext db, IUnitOfWork unitOfWork)
             where personal.UserId == ownerId && kycCase.BusinessKycApplicationId == null
             select new MyKycDraft(kycCase.Id, personal.Id, personal.Status.ToString(),
                 personal.LegalName, personal.DateOfBirth, personal.CitizenshipNumber,
-                personal.ResidentialMunicipalityId, personal.ResidentialWardId, personal.ResidentialAddressLine)
+                personal.ResidentialMunicipalityId, personal.ResidentialWardId, personal.ResidentialAddressLine,
+                db.KycDocuments.Where(d => d.PersonalKycApplicationId == personal.Id)
+                    .OrderBy(d => d.DocumentType)
+                    .Select(d => new KycDocumentMetadata(d.Id, d.DocumentType.ToString(), d.UploadedAt))
+                    .ToList())
         ).SingleOrDefaultAsync(ct);
 
     public async Task<Result<SavedKycDraft>> CreateCollectorDraftAsync(

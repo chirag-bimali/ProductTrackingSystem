@@ -3,7 +3,6 @@ using PTS.Application.Abstractions.Messaging;
 using PTS.Application.Abstractions.Security;
 using PTS.Application.Common.Response;
 using PTS.Application.Common.Security;
-using SE.Application.Abstractions.Security;
 
 namespace PTS.Application.Abstractions.Behaviours.Common;
 

@@ -4,7 +4,6 @@ using PTS.Application.Abstractions.Security;
 using PTS.Domain.Entities;
 using PTS.Domain.Entities.Identities;
 using PTS.Infrastructure.Persistence;
-using SE.Application.Abstractions.Security;
 
 namespace PTS.Infrastructure.Security;
 
