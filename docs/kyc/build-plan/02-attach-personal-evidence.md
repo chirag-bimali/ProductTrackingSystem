@@ -9,7 +9,9 @@ Use sample files with distinct contents so a reviewer can tell whether an old or
 
 Add document metadata for citizenship front, citizenship back and personal photo. Associate each slot with one application and one current file reference.
 
-- [ ] **Verify** Persist three document references and reload them by slot. A write to the back slot cannot become a second current front image or change the personal photo.
+- [x] **Verify** Persist three document references and reload them by slot. A write to the back slot cannot become a second current front image or change the personal photo.
+
+  **Result** On disposable PostgreSQL 18, a fresh connection read Hari’s three slots after his back reference changed from `Hari/back-v1` to `Hari/back-v2`. His front and photo still pointed to `Hari/front-v1` and `Hari/photo-v1`. PostgreSQL rejected a second front for Hari with `23505` and allowed Maya’s separate `Maya/front-v1`.
 
 **Depends on** [P02](01-save-and-reopen-a-collector-draft.md#phase-02)
 
