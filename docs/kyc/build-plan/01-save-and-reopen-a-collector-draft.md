@@ -61,7 +61,9 @@ Update only the selected owner’s editable application through the existing-cas
 
 Correlate two deliveries of the same first-save request to one draft, including concurrent deliveries.
 
-- [ ] **Verify** Send the same request twice concurrently as Hari. Both responses identify the same draft, or the second resolves to it on reload. Count one case and one personal application.
+- [x] **Verify** Send the same request twice concurrently as Hari. Both responses identify the same draft, or the second resolves to it on reload. Count one case and one personal application.
+
+  **Result** Two concurrent first saves from Hari returned HTTP 200 with the same case ID `e8d34ba9-52ac-47d8-92bb-1f8b11b51c48` and application ID `19e00d7e-c54c-4463-a967-4175d1023b46`. PostgreSQL rejected one competing insert. After Hari edited his name, replaying the first save returned the original IDs and preserved the edited name. A separate connection counted one case and one personal application.
 
 **Depends on** [P03](#phase-03)
 

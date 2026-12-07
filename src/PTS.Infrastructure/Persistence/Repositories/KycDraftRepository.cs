@@ -25,23 +25,61 @@ public sealed class KycDraftRepository(AppDbContext db, IUnitOfWork unitOfWork)
             personal = new PersonalKycApplication(ownerId);
             db.PersonalKycApplications.Add(personal);
         }
-        else if (await db.KycCases.AnyAsync(c => c.PersonalKycApplicationId == personal.Id, ct))
+        else
         {
-            return DraftAlreadyExists();
+            var existing = await FindCollectorDraftAsync(ownerId, ct);
+            if (existing is not null)
+                return existing;
         }
 
         var collectorCase = new KycCase(personal.Id);
         db.KycCases.Add(collectorCase);
-        return await SaveDetailsAsync(personal, collectorCase.Id, draft, ct);
+        try
+        {
+            return await SaveDetailsAsync(personal, collectorCase.Id, draft, ct);
+        }
+        catch (DbUpdateException ex)
+            when (ex.InnerException
+                    is PostgresException
+                    {
+                        SqlState: PostgresErrorCodes.UniqueViolation,
+                        ConstraintName: "IX_PersonalKycApplications_UserId"
+                            or "IX_KycCases_PersonalKycApplicationId"
+                    }
+            )
+        {
+            // Another first save committed while this request was creating the draft.
+            var existing = await FindCollectorDraftAsync(ownerId, ct);
+            if (existing is null)
+                throw;
+            return existing;
+        }
     }
 
+    private Task<SavedKycDraft?> FindCollectorDraftAsync(Guid ownerId, CancellationToken ct) =>
+        (
+            from kycCase in db.KycCases
+            join personal in db.PersonalKycApplications
+                on kycCase.PersonalKycApplicationId equals personal.Id
+            where personal.UserId == ownerId && kycCase.BusinessKycApplicationId == null
+            select new SavedKycDraft(kycCase.Id, personal.Id)
+        ).SingleOrDefaultAsync(ct);
+
     public async Task<Result<SavedKycDraft>> UpdateCollectorDraftAsync(
-        Guid ownerId, Guid caseId, SaveKycDraftCommand draft, CancellationToken ct)
+        Guid ownerId,
+        Guid caseId,
+        SaveKycDraftCommand draft,
+        CancellationToken ct
+    )
     {
         var personal = await (
             from kycCase in db.KycCases
-            join application in db.PersonalKycApplications on kycCase.PersonalKycApplicationId equals application.Id
-            where kycCase.Id == caseId && kycCase.BusinessKycApplicationId == null && application.UserId == ownerId
+            join application in db.PersonalKycApplications
+                on kycCase.PersonalKycApplicationId equals application.Id
+            where
+                kycCase.Id == caseId
+                && kycCase.BusinessKycApplicationId == null
+                && application.UserId == ownerId
             select application
         ).SingleOrDefaultAsync(ct);
 
@@ -55,7 +93,11 @@ public sealed class KycDraftRepository(AppDbContext db, IUnitOfWork unitOfWork)
     }
 
     private async Task<Result<SavedKycDraft>> SaveDetailsAsync(
-        PersonalKycApplication personal, Guid caseId, SaveKycDraftCommand draft, CancellationToken ct)
+        PersonalKycApplication personal,
+        Guid caseId,
+        SaveKycDraftCommand draft,
+        CancellationToken ct
+    )
     {
         personal.ApplyDraftDetails(
             draft.LegalName,
@@ -69,18 +111,6 @@ public sealed class KycDraftRepository(AppDbContext db, IUnitOfWork unitOfWork)
         try
         {
             await unitOfWork.SaveChangesAsync(ct);
-        }
-        catch (DbUpdateException ex)
-            when (ex.InnerException
-                    is PostgresException
-                    {
-                        SqlState: PostgresErrorCodes.UniqueViolation,
-                        ConstraintName: "IX_PersonalKycApplications_UserId"
-                            or "IX_KycCases_PersonalKycApplicationId"
-                    }
-            )
-        {
-            return DraftAlreadyExists();
         }
         catch (DbUpdateException ex)
             when (ex.InnerException
@@ -100,7 +130,4 @@ public sealed class KycDraftRepository(AppDbContext db, IUnitOfWork unitOfWork)
 
         return new SavedKycDraft(caseId, personal.Id);
     }
-
-    private static Error DraftAlreadyExists() =>
-        Error.Conflict("kyc.draft_exists", "A KYC case already exists for this account.");
 }
