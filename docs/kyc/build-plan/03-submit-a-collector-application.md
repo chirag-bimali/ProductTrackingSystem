@@ -9,7 +9,9 @@ Run the reservation and transaction checks against the relational database used 
 
 Validate legal name, date of birth, citizenship number, home municipality and ward, and three personal upload slots. Keep incomplete drafts valid for Save.
 
-- [ ] **Verify** Try a missing birth date, a missing back image, and a ward belonging to another municipality. Each fails Submit validation with a field or slot error. A complete form without street or tole passes. Preserve a citizenship number starting with zero.
+- [x] **Verify** Try a missing birth date, a missing back image, and a ward belonging to another municipality. Each fails Submit validation with a field or slot error. A complete form without street or tole passes. Preserve a citizenship number starting with zero.
+
+  **Result** Application tests verified all eight required fields and slots, including separate errors for a missing birth date and back image. A missing or mismatched ward failed validation. A complete personal draft passed without an address line and kept the citizenship number `00123`. Phase 19 will call the [submission validator](../../../src/PTS.Application/Features/Kyc/Commands/SubmitKyc/SavedPersonalKycSubmissionValidator.cs) after loading the owned draft, ward, and document slots. Save Draft does not run it.
 
 **Depends on** [P06](01-save-and-reopen-a-collector-draft.md#phase-06), [P08](02-attach-personal-evidence.md#phase-08)
 
