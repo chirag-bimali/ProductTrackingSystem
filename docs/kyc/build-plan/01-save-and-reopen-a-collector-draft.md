@@ -22,7 +22,9 @@ Add the personal record, its Draft state, owner link, nullable draft details, an
 
 Persist a Collector case linked to the personal application, with empty business and review municipality fields.
 
-- [ ] **Verify** Reload the case. Its personal ID matches phase 01 and both optional links are empty. A second Collector case for the same identity must resolve to the existing one or be refused.
+- [x] **Verify** Reload the case. Its personal ID matches phase 01 and both optional links are empty. A second Collector case for the same identity must resolve to the existing one or be refused.
+
+  **Result** On disposable PostgreSQL 18 with `20261207070904_AttachCollectorCase`, a fresh connection read case `a923e1d8-f840-44a9-ab1c-7cfd68ef732a` linked to personal draft `3f372435-7d7f-4113-9423-7075d8f6316f`. Both optional links were null. PostgreSQL rejected a duplicate with `23505`, leaving one case.
 
 **Depends on** [P01](#phase-01)
 
