@@ -25,15 +25,30 @@ public sealed class LocalPrivateFileStore(IConfiguration configuration) : IPriva
     private static bool IsFolder(string? folder) =>
         !string.IsNullOrEmpty(folder) && folder.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_');
 
-    public Stream? OpenRead(string key)
+    private string? ResolveKey(string key)
     {
         var parts = key.Split('/');
         if (parts.Length != 2 || !IsFolder(parts[0]) || parts[1].Length != 32 || !Guid.TryParseExact(parts[1], "N", out _))
             return null;
 
+        return Path.Combine(GetRoot(), parts[0], parts[1]);
+    }
+
+    public void Discard(string key)
+    {
+        var path = ResolveKey(key) ?? throw new ArgumentException("Invalid private file key.", nameof(key));
+        File.Delete(path);
+    }
+
+    public Stream? OpenRead(string key)
+    {
+        var path = ResolveKey(key);
+        if (path is null)
+            return null;
+
         try
         {
-            return File.OpenRead(Path.Combine(GetRoot(), parts[0], parts[1]));
+            return File.OpenRead(path);
         }
         catch (IOException ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
         {

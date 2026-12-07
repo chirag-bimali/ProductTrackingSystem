@@ -1,4 +1,6 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
+using PTS.Application.Abstractions.Messaging;
 using PTS.Application.Abstractions.Persistence;
 using PTS.Application.Abstractions.Storage;
 using PTS.Application.Common.Response;
@@ -12,7 +14,8 @@ namespace PTS.Infrastructure.Persistence.Repositories;
 public sealed class KycDocumentWriter(
     AppDbContext db,
     IPrivateFileStore files,
-    IKycDraftRepository drafts
+    IKycDraftRepository drafts,
+    ILogger<KycDocumentWriter> logger
 ) : IKycDocumentWriter
 {
     public async Task<Result<UploadedKycDocument>> SaveAsync(
@@ -35,21 +38,9 @@ public sealed class KycDocumentWriter(
             caseId = saved.CaseId;
         }
         // Serialize slot updates and keep the application editable until the new reference commits.
-        var personal = await db
-            .PersonalKycApplications.FromSql(
-                $"""
-                SELECT p.* FROM "PersonalKycApplications" p
-                JOIN "KycCases" c ON c."PersonalKycApplicationId" = p."Id"
-                WHERE c."Id" = {caseId.Value} AND p."UserId" = {ownerId}
-                  AND c."BusinessKycApplicationId" IS NULL
-                FOR UPDATE OF p
-                """
-            )
-            .SingleOrDefaultAsync(ct);
-        if (personal is null)
-            return Error.NotFound("kyc.case_not_found", "The KYC case was not found.");
-        if (personal.Status != KycApplicationStatus.Draft)
-            return Error.Conflict("kyc.not_editable", "The personal application is not editable.");
+        var editable = await LockEditableApplicationAsync(ownerId, caseId.Value, ct);
+        if (!editable.TryGetValue(out var personal, out var editError))
+            return editError;
 
         var document = await db.KycDocuments.SingleOrDefaultAsync(
             d => d.PersonalKycApplicationId == personal.Id && d.DocumentType == command.Slot,
@@ -80,11 +71,80 @@ public sealed class KycDocumentWriter(
             document.ReplaceFile(reference);
         }
 
-        await db.SaveChangesAsync(ct);
-        // Return the persisted timestamp (PostgreSQL stores microseconds) on first delivery and retry.
-        await db.Entry(document).ReloadAsync(ct);
+        try
+        {
+            await db.SaveChangesAsync(ct);
+            // Return PostgreSQL's timestamp precision on first delivery and retry.
+            await db.Entry(document).ReloadAsync(ct);
+        }
+        catch
+        {
+            try
+            {
+                files.Discard(reference);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                logger.LogWarning(
+                    ex,
+                    "Could not discard unpublished KYC file {FileReference}.",
+                    reference
+                );
+            }
+            throw;
+        }
+
+        // A lost commit acknowledgement does not prove rollback. Do not discard the file here.
         await transaction.CommitAsync(ct);
         return Describe(caseId.Value, document);
+    }
+
+    public async Task<Result<Unit>> RemoveAsync(
+        Guid ownerId,
+        Guid caseId,
+        Guid documentId,
+        CancellationToken ct
+    )
+    {
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        var editable = await LockEditableApplicationAsync(ownerId, caseId, ct);
+        if (!editable.TryGetValue(out var personal, out var error))
+            return error;
+
+        var removed = await db
+            .KycDocuments.Where(d =>
+                d.PersonalKycApplicationId == personal.Id && d.Id == documentId
+            )
+            .ExecuteDeleteAsync(ct);
+        if (removed == 0)
+            return Error.NotFound("kyc.document_not_found", "The KYC document was not found.");
+
+        await transaction.CommitAsync(ct);
+        return Unit.Value;
+    }
+
+    private async Task<Result<PersonalKycApplication>> LockEditableApplicationAsync(
+        Guid ownerId,
+        Guid caseId,
+        CancellationToken ct
+    )
+    {
+        var personal = await db
+            .PersonalKycApplications.FromSql(
+                $"""
+                SELECT p.* FROM "PersonalKycApplications" p
+                JOIN "KycCases" c ON c."PersonalKycApplicationId" = p."Id"
+                WHERE c."Id" = {caseId} AND p."UserId" = {ownerId}
+                  AND c."BusinessKycApplicationId" IS NULL
+                FOR UPDATE OF p
+                """
+            )
+            .SingleOrDefaultAsync(ct);
+        if (personal is null)
+            return Error.NotFound("kyc.case_not_found", "The KYC case was not found.");
+        if (personal.Status != KycApplicationStatus.Draft)
+            return Error.Conflict("kyc.not_editable", "The personal application is not editable.");
+        return personal;
     }
 
     private static UploadedKycDocument Describe(Guid caseId, KycDocument document) =>

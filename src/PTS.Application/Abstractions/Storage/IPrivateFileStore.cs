@@ -6,4 +6,6 @@ public interface IPrivateFileStore
     Task<string> WriteAsync(FileArea area, Stream content, CancellationToken ct);
     // Returns null if the object is missing. The caller owns the returned stream.
     Stream? OpenRead(string key);
+    // Discard a newly written file that was never published in the database.
+    void Discard(string key);
 }

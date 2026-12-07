@@ -87,7 +87,9 @@ Allow the first upload before the client has a case ID. Reuse the same correlati
 
 Switch a slot to the new reference after the replacement is available. Handle a failure before the reference change.
 
-- [ ] **Verify** Upload front A and back B. Fail a replacement of B and download the original B. Retry successfully with C. The back now returns C and the front still returns A.
+- [x] **Verify** Upload front A and back B. Fail a replacement of B and download the original B. Retry successfully with C. The back now returns C and the front still returns A.
+
+  **Result** A disposable PostgreSQL trigger rejected the back-slot update after C was written. The API returned 500, discarded the unpublished file, and still served B. After removing the trigger, the retry returned 200. Downloads matched C at the original back document ID and A at the front document ID. Two document rows remained.
 
 **Depends on** [P11](#phase-11), [P12](#phase-12)
 
@@ -98,7 +100,9 @@ Switch a slot to the new reference after the replacement is available. Handle a 
 
 Expose RemoveKycDocument for an owned editable slot while permitting an empty draft slot.
 
-- [ ] **Verify** Remove the back image and resume the draft. The back slot is empty and the front and photo IDs are unchanged.
+- [x] **Verify** Remove the back image and resume the draft. The back slot is empty and the front and photo IDs are unchanged.
+
+  **Result** With three document rows in a disposable PostgreSQL 18 database, another Collector's DELETE returned 404. The owner's DELETE returned 204. Reopening the draft returned only the original front and photo IDs. Downloading the removed document and repeating the DELETE both returned 404.
 
 **Depends on** [P11](#phase-11)
 

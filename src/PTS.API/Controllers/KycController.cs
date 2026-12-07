@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 using PTS.Application.Abstractions.Messaging;
 using PTS.Application.Common.Response;
 using PTS.Application.Features.Kyc;
+using PTS.Application.Features.Kyc.Commands.RemoveKycDocument;
 using PTS.Application.Features.Kyc.Commands.SaveKycDraft;
 using PTS.Application.Features.Kyc.Commands.UploadKycDocument;
 using PTS.Application.Features.Kyc.Queries.GetMyKyc;
@@ -15,6 +16,15 @@ namespace PTS.API.Controllers;
 public sealed class KycController(IDispatcher dispatcher) : ApiControllerBase
 {
     public sealed record DocumentUpload(KycDocumentType Slot, IFormFile File);
+
+    [HttpDelete("cases/{caseId:guid}/documents/{documentId:guid}")]
+    public async Task<IActionResult> RemoveDocument(Guid caseId, Guid documentId, CancellationToken ct)
+    {
+        var result = await dispatcher.DispatchCommand<RemoveKycDocumentCommand, Unit>(
+            new RemoveKycDocumentCommand(caseId, documentId), ct
+        );
+        return FromNoContent(result);
+    }
 
     [HttpGet("documents/{documentId:guid}")]
     [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
