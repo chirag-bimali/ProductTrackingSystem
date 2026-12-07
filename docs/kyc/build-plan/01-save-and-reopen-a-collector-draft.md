@@ -9,7 +9,9 @@ Start with the smallest usable record. The first two checks use persistence dire
 
 Add the personal record, its Draft state, owner link, nullable draft details, and a unique owner constraint. Apply this small migration to a disposable database.
 
-- [ ] **Verify** Save a record with only the owner, restart the context, and read it back. Attempt a second personal record for the same owner and confirm the database rejects it.
+- [x] **Verify** Save a record with only the owner, restart the context, and read it back. Attempt a second personal record for the same owner and confirm the database rejects it.
+
+  **Result** On disposable PostgreSQL 18 with `20261207064058_InitialCreate`, draft `7b6cce3b-d848-4068-a024-2c4c31f2adf7` (created `2026-12-07T06:41:35.1748070Z`) reopened with the same ID, Draft status, and all six personal details null. PostgreSQL rejected the duplicate owner with `23505`, leaving one row for that owner.
 
 **Depends on** Existing PTS solution only.
 

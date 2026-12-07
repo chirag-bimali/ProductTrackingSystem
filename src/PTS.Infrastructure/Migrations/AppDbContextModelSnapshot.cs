@@ -2,21 +2,18 @@
 using System;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
-using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 using PTS.Infrastructure.Persistence;
 
 #nullable disable
 
-namespace PTS.Infrastructure.Persistence.DatabaseMigrations
+namespace PTS.Infrastructure.Migrations
 {
     [DbContext(typeof(AppDbContext))]
-    [Migration("20261205090419_InitialCreate")]
-    partial class InitialCreate
+    partial class AppDbContextModelSnapshot : ModelSnapshot
     {
-        /// <inheritdoc />
-        protected override void BuildTargetModel(ModelBuilder modelBuilder)
+        protected override void BuildModel(ModelBuilder modelBuilder)
         {
 #pragma warning disable 612, 618
             modelBuilder
@@ -262,6 +259,54 @@ namespace PTS.Infrastructure.Persistence.DatabaseMigrations
                     b.HasIndex("RoleId");
 
                     b.ToTable("UserRole");
+                });
+
+            modelBuilder.Entity("PTS.Domain.Entities.Kyc.PersonalKycApplication", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("CitizenshipNumber")
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateOnly?>("DateOfBirth")
+                        .HasColumnType("date");
+
+                    b.Property<string>("LegalName")
+                        .HasColumnType("text");
+
+                    b.Property<string>("ResidentialAddressLine")
+                        .HasColumnType("text");
+
+                    b.Property<int?>("ResidentialMunicipalityId")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("ResidentialWardId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ResidentialMunicipalityId");
+
+                    b.HasIndex("ResidentialWardId");
+
+                    b.HasIndex("UserId")
+                        .IsUnique();
+
+                    b.ToTable("PersonalKycApplications");
                 });
 
             modelBuilder.Entity("PTS.Domain.Entities.Location", b =>
@@ -683,6 +728,25 @@ namespace PTS.Infrastructure.Persistence.DatabaseMigrations
                     b.Navigation("Role");
 
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("PTS.Domain.Entities.Kyc.PersonalKycApplication", b =>
+                {
+                    b.HasOne("PTS.Domain.Entities.Municipality", null)
+                        .WithMany()
+                        .HasForeignKey("ResidentialMunicipalityId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("PTS.Domain.Entities.Ward", null)
+                        .WithMany()
+                        .HasForeignKey("ResidentialWardId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("PTS.Domain.Entities.Identities.User", null)
+                        .WithOne()
+                        .HasForeignKey("PTS.Domain.Entities.Kyc.PersonalKycApplication", "UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("PTS.Domain.Entities.Location", b =>

@@ -60,7 +60,9 @@ nunit-*.xml
 **/appsettings.Development.json
 temp
 .vscode
-Migrations
 
 # Local tooling
 /count_tokens.py
+
+# EF Core migrations
+/src/PTS.Infrastructure/Migrations/

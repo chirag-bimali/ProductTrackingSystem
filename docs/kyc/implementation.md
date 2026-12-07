@@ -30,7 +30,7 @@ src/
   PTS.Infrastructure/
     Persistence/Configurations/
     Persistence/Repositories/
-    Persistence/DatabaseMigrations/
+    Migrations/
     Storage/
 ~~~
 

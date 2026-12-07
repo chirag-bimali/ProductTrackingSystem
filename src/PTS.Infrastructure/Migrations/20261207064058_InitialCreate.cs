@@ -3,7 +3,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 #nullable disable
 
-namespace PTS.Infrastructure.Persistence.DatabaseMigrations
+namespace PTS.Infrastructure.Migrations
 {
     /// <inheritdoc />
     public partial class InitialCreate : Migration
@@ -372,6 +372,45 @@ namespace PTS.Infrastructure.Persistence.DatabaseMigrations
                 });
 
             migrationBuilder.CreateTable(
+                name: "PersonalKycApplications",
+                columns: table => new
+                {
+                    Id = table.Column<Guid>(type: "uuid", nullable: false),
+                    UserId = table.Column<Guid>(type: "uuid", nullable: false),
+                    Status = table.Column<int>(type: "integer", nullable: false),
+                    LegalName = table.Column<string>(type: "text", nullable: true),
+                    DateOfBirth = table.Column<DateOnly>(type: "date", nullable: true),
+                    CitizenshipNumber = table.Column<string>(type: "text", nullable: true),
+                    ResidentialMunicipalityId = table.Column<int>(type: "integer", nullable: true),
+                    ResidentialWardId = table.Column<int>(type: "integer", nullable: true),
+                    ResidentialAddressLine = table.Column<string>(type: "text", nullable: true),
+                    CreatedAt = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
+                    UpdatedAt = table.Column<DateTime>(type: "timestamp with time zone", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_PersonalKycApplications", x => x.Id);
+                    table.ForeignKey(
+                        name: "FK_PersonalKycApplications_Municipalities_ResidentialMunicipal~",
+                        column: x => x.ResidentialMunicipalityId,
+                        principalTable: "Municipalities",
+                        principalColumn: "Id",
+                        onDelete: ReferentialAction.Restrict);
+                    table.ForeignKey(
+                        name: "FK_PersonalKycApplications_Users_UserId",
+                        column: x => x.UserId,
+                        principalTable: "Users",
+                        principalColumn: "Id",
+                        onDelete: ReferentialAction.Restrict);
+                    table.ForeignKey(
+                        name: "FK_PersonalKycApplications_Wards_ResidentialWardId",
+                        column: x => x.ResidentialWardId,
+                        principalTable: "Wards",
+                        principalColumn: "Id",
+                        onDelete: ReferentialAction.Restrict);
+                });
+
+            migrationBuilder.CreateTable(
                 name: "Factories",
                 columns: table => new
                 {
@@ -491,6 +530,22 @@ namespace PTS.Infrastructure.Persistence.DatabaseMigrations
                 unique: true);
 
             migrationBuilder.CreateIndex(
+                name: "IX_PersonalKycApplications_ResidentialMunicipalityId",
+                table: "PersonalKycApplications",
+                column: "ResidentialMunicipalityId");
+
+            migrationBuilder.CreateIndex(
+                name: "IX_PersonalKycApplications_ResidentialWardId",
+                table: "PersonalKycApplications",
+                column: "ResidentialWardId");
+
+            migrationBuilder.CreateIndex(
+                name: "IX_PersonalKycApplications_UserId",
+                table: "PersonalKycApplications",
+                column: "UserId",
+                unique: true);
+
+            migrationBuilder.CreateIndex(
                 name: "IX_RolePermission_PermissionId",
                 table: "RolePermission",
                 column: "PermissionId");
@@ -571,6 +626,9 @@ namespace PTS.Infrastructure.Persistence.DatabaseMigrations
 
             migrationBuilder.DropTable(
                 name: "MaterialUnits");
+
+            migrationBuilder.DropTable(
+                name: "PersonalKycApplications");
 
             migrationBuilder.DropTable(
                 name: "Products");
