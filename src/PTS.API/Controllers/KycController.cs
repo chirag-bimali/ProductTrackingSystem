@@ -31,9 +31,10 @@ public sealed class KycController(IDispatcher dispatcher) : ApiControllerBase
     }
 
     [HttpPost("cases/{caseId:guid}/documents")]
+    [HttpPost("drafts/documents")]
     [Consumes("multipart/form-data")]
     public async Task<IActionResult> UploadDocument(
-        Guid caseId,
+        [FromRoute] Guid? caseId,
         [FromForm] DocumentUpload upload,
         CancellationToken ct
     )

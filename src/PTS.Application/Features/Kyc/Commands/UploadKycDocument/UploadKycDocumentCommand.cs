@@ -4,7 +4,7 @@ using PTS.Domain.Entities.Kyc;
 namespace PTS.Application.Features.Kyc.Commands.UploadKycDocument;
 
 public sealed record UploadKycDocumentCommand(
-    Guid CaseId,
+    Guid? CaseId,
     KycDocumentType Slot,
     string FileName,
     byte[] Content

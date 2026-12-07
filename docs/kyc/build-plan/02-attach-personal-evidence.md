@@ -74,7 +74,9 @@ Serve uploaded bytes using the document ID and application-level access checks.
 
 Allow the first upload before the client has a case ID. Reuse the same correlation and draft logic as first save.
 
-- [ ] **Verify** Start with a new Collector, upload only the front image, then retry. Reopen to find one case with that slot populated. Repeat with a failed upload and confirm no usable file or success response.
+- [x] **Verify** Start with a new Collector, upload only the front image, then retry. Reopen to find one case with that slot populated. Repeat with a failed upload and confirm no usable file or success response.
+
+  **Result** Two concurrent requests to `POST /api/kyc/drafts/documents` and a later retry returned identical responses. Hari reopened one draft and downloaded the original front image. PostgreSQL contained one case, one personal application and one document; private storage contained one file. Maya’s invalid first upload returned 400. A storage failure on her valid first upload returned 500, and her draft lookup still returned 404.
 
 **Depends on** [P05](01-save-and-reopen-a-collector-draft.md#phase-05), [P11](#phase-11)
 

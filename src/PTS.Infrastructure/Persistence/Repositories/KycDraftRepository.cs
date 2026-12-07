@@ -91,6 +91,10 @@ public sealed class KycDraftRepository(AppDbContext db, IUnitOfWork unitOfWork)
             )
         {
             // Another first save committed while this request was creating the draft.
+            // A first upload can still save a document in this context. Drop the losing
+            // draft changes so its next SaveChanges does not retry the failed insert.
+            db.Entry(collectorCase).State = EntityState.Detached;
+            db.Entry(personal).State = EntityState.Detached;
             var existing = await FindCollectorDraftAsync(ownerId, ct);
             if (existing is null)
                 throw;
