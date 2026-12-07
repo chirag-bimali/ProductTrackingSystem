@@ -5,7 +5,7 @@ namespace PTS.Infrastructure.Storage;
 
 public sealed class LocalPrivateFileStore(IConfiguration configuration) : IPrivateFileStore
 {
-    public async Task<string> WriteAsync(FileArea area, Stream content, CancellationToken ct)
+    private string GetRoot()
     {
         var root = configuration["FileStorage:PrivateRoot"];
         if (string.IsNullOrWhiteSpace(root))
@@ -19,17 +19,39 @@ public sealed class LocalPrivateFileStore(IConfiguration configuration) : IPriva
                 "FileStorage:PrivateRoot must be an absolute path."
             );
 
+        return root;
+    }
+
+    private static bool IsFolder(string? folder) =>
+        !string.IsNullOrEmpty(folder) && folder.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_');
+
+    public Stream? OpenRead(string key)
+    {
+        var parts = key.Split('/');
+        if (parts.Length != 2 || !IsFolder(parts[0]) || parts[1].Length != 32 || !Guid.TryParseExact(parts[1], "N", out _))
+            return null;
+
+        try
+        {
+            return File.OpenRead(Path.Combine(GetRoot(), parts[0], parts[1]));
+        }
+        catch (IOException ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+        {
+            return null;
+        }
+    }
+
+    public async Task<string> WriteAsync(FileArea area, Stream content, CancellationToken ct)
+    {
+        var root = GetRoot();
         var folder = configuration[$"FileStorage:Folders:{area}"];
-        if (
-            string.IsNullOrEmpty(folder)
-            || !folder.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_')
-        )
+        if (!IsFolder(folder))
             throw new InvalidOperationException(
                 $"Configure a single folder name under FileStorage:Folders:{area}."
             );
 
         ct.ThrowIfCancellationRequested();
-        var directory = Path.Combine(root, folder);
+        var directory = Path.Combine(root, folder!);
         Directory.CreateDirectory(directory);
 
         var reference = Guid.NewGuid().ToString("N");

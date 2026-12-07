@@ -94,6 +94,9 @@ public sealed class KycDraftIdentityTests
 
     private sealed class RecordingRepository : IKycDraftRepository
     {
+        public Task<string?> GetOwnedDocumentKeyAsync(Guid ownerId, Guid documentId, CancellationToken ct) =>
+            throw new InvalidOperationException("Saving a draft must not open a document.");
+
         public Guid? OwnerId { get; private set; }
 
         public Task<MyKycDraft?> GetCollectorDraftAsync(Guid ownerId, CancellationToken ct) =>

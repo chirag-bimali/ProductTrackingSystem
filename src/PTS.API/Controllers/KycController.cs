@@ -6,6 +6,7 @@ using PTS.Application.Features.Kyc;
 using PTS.Application.Features.Kyc.Commands.SaveKycDraft;
 using PTS.Application.Features.Kyc.Commands.UploadKycDocument;
 using PTS.Application.Features.Kyc.Queries.GetMyKyc;
+using PTS.Application.Features.Kyc.Queries.OpenKycDocument;
 using PTS.Domain.Entities.Kyc;
 
 namespace PTS.API.Controllers;
@@ -14,6 +15,20 @@ namespace PTS.API.Controllers;
 public sealed class KycController(IDispatcher dispatcher) : ApiControllerBase
 {
     public sealed record DocumentUpload(KycDocumentType Slot, IFormFile File);
+
+    [HttpGet("documents/{documentId:guid}")]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public async Task<IActionResult> DownloadDocument(Guid documentId, CancellationToken ct)
+    {
+        var result = await dispatcher.DispatchQuery<OpenKycDocumentQuery, Stream>(
+            new OpenKycDocumentQuery(documentId),
+            ct
+        );
+        return result.Match<IActionResult>(
+            stream => File(stream, "application/octet-stream", documentId.ToString("N")),
+            failure => ToError(failure.Error)
+        );
+    }
 
     [HttpPost("cases/{caseId:guid}/documents")]
     [Consumes("multipart/form-data")]

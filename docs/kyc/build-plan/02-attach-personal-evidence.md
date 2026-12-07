@@ -61,7 +61,9 @@ Connect UploadKycDocument to private storage and the current slot. Bind it to an
 
 Serve uploaded bytes using the document ID and application-level access checks.
 
-- [ ] **Verify** Download Hari’s front image as Hari and compare it with the input. Try the same ID as Maya and as an unsigned requester. Neither receives file bytes.
+- [x] **Verify** Download Hari’s front image as Hari and compare it with the input. Try the same ID as Maya and as an unsigned requester. Neither receives file bytes.
+
+  **Result** Hari downloaded document `9d27f96d-6383-40e2-88d5-c6c97400bd9b` through `GET /api/kyc/documents/{documentId}`. The response was HTTP 200 and its SHA-256 matched the uploaded JPEG. Maya received a JSON 404 for the same ID. The unsigned request received an empty 401 response.
 
 **Depends on** [P11](#phase-11)
 
