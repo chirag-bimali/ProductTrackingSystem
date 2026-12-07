@@ -22,7 +22,9 @@ Add document metadata for citizenship front, citizenship back and personal photo
 
 Add the shared slot policy for JPEG and PNG. Validate server-side file content and extension.
 
-- [ ] **Verify** Use representative JPG, JPEG and PNG files. They pass for each personal slot. An actual PDF and a PDF renamed as a JPG fail the same check.
+- [x] **Verify** Use representative JPG, JPEG and PNG files. They pass for each personal slot. An actual PDF and a PDF renamed as a JPG fail the same check.
+
+  **Result** [File policy tests](../../../tests/PTS.Application.Tests/KycDocumentFilePolicyTests.cs) passed for all three slots. JPEG bytes passed with both `.jpg` and `.JPEG`; PNG bytes passed with `.png`. The policy rejected PDF bytes with either `.pdf` or `.jpg`, swapped JPEG/PNG extensions, and an image without an extension.
 
 **Depends on** [P08](#phase-08)
 
