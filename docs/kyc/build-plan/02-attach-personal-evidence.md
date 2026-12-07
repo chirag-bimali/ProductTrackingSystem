@@ -35,7 +35,9 @@ Add the shared slot policy for JPEG and PNG. Validate server-side file content a
 
 Use one configured maximum corresponding to 5 MB per image. Reuse the same byte count in later UI and API checks.
 
-- [ ] **Verify** At the validator boundary submit valid-image fixtures at the maximum and one byte above. Only the former passes. Three individually valid images do not share a cumulative 5 MB limit.
+- [x] **Verify** At the validator boundary submit valid-image fixtures at the maximum and one byte above. Only the former passes. Three individually valid images do not share a cumulative 5 MB limit.
+
+  **Result** The [file policy tests](../../../tests/PTS.Application.Tests/KycDocumentFilePolicyTests.cs) accepted a 5,000,000-byte JPEG in each of the three slots. Each slot rejected a 5,000,001-byte JPEG with `kyc.file_too_large`. The limit applies to each image separately.
 
 **Depends on** [P09](#phase-09)
 
