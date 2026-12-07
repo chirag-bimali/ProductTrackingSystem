@@ -12,6 +12,7 @@ using PTS.Application.Abstractions.Persistence;
 using PTS.Application.Common.Response;
 using PTS.Application.Features.Authentication.Commands.Login;
 using PTS.Application.Features.Kyc.Commands.SaveKycDraft;
+using PTS.Application.Features.Kyc.Queries.GetMyKyc;
 using Xunit;
 
 namespace PTS.API.Tests;
@@ -94,6 +95,9 @@ public sealed class KycDraftIdentityTests
     private sealed class RecordingRepository : IKycDraftRepository
     {
         public Guid? OwnerId { get; private set; }
+
+        public Task<MyKycDraft?> GetCollectorDraftAsync(Guid ownerId, CancellationToken ct) =>
+            throw new InvalidOperationException("The first-save endpoint must not read a draft.");
 
         public Task<Result<SavedKycDraft>> UpdateCollectorDraftAsync(
             Guid ownerId, Guid caseId, SaveKycDraftCommand draft, CancellationToken ct) =>

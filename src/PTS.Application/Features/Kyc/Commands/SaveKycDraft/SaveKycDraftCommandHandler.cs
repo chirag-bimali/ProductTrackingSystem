@@ -12,15 +12,8 @@ public sealed class SaveKycDraftCommandHandler(
 {
     public Task<Result<SavedKycDraft>> Handle(SaveKycDraftCommand command, CancellationToken ct)
     {
-        if (
-            !currentUser.IsInRole("Collector")
-            || currentUser.Roles.Any(role =>
-                role is "Farmer" or "FactoryAdmin" or "Retailer" or "Wholesaler"
-            )
-        )
-            return Task.FromResult<Result<SavedKycDraft>>(
-                Error.Forbidden("kyc.collector_required", "This draft is for Collectors only.")
-            );
+        if (CollectorAccess.Check(currentUser) is { } error)
+            return Task.FromResult<Result<SavedKycDraft>>(error);
 
         if (command.CaseId is Guid caseId)
             return repository.UpdateCollectorDraftAsync(currentUser.Id, caseId, command, ct);

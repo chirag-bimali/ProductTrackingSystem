@@ -3,6 +3,7 @@ using Npgsql;
 using PTS.Application.Abstractions.Persistence;
 using PTS.Application.Common.Response;
 using PTS.Application.Features.Kyc.Commands.SaveKycDraft;
+using PTS.Application.Features.Kyc.Queries.GetMyKyc;
 using PTS.Domain.Entities.Kyc;
 
 namespace PTS.Infrastructure.Persistence.Repositories;
@@ -10,6 +11,17 @@ namespace PTS.Infrastructure.Persistence.Repositories;
 public sealed class KycDraftRepository(AppDbContext db, IUnitOfWork unitOfWork)
     : IKycDraftRepository
 {
+    public Task<MyKycDraft?> GetCollectorDraftAsync(Guid ownerId, CancellationToken ct) =>
+        (
+            from kycCase in db.KycCases
+            join personal in db.PersonalKycApplications
+                on kycCase.PersonalKycApplicationId equals personal.Id
+            where personal.UserId == ownerId && kycCase.BusinessKycApplicationId == null
+            select new MyKycDraft(kycCase.Id, personal.Id, personal.Status.ToString(),
+                personal.LegalName, personal.DateOfBirth, personal.CitizenshipNumber,
+                personal.ResidentialMunicipalityId, personal.ResidentialWardId, personal.ResidentialAddressLine)
+        ).SingleOrDefaultAsync(ct);
+
     public async Task<Result<SavedKycDraft>> CreateCollectorDraftAsync(
         Guid ownerId,
         SaveKycDraftCommand draft,

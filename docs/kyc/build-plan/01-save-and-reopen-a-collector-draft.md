@@ -74,7 +74,9 @@ Correlate two deliveries of the same first-save request to one draft, including 
 
 Implement GetMyKyc for a Collector and expose it through the applicant read endpoint.
 
-- [ ] **Verify** Open a fresh session as Hari and retrieve the name, date of birth, status and IDs from phase 04. Maya’s own response contains none of Hari’s details.
+- [x] **Verify** Open a fresh session as Hari and retrieve the name, date of birth, status and IDs from phase 04. Maya’s own response contains none of Hari’s details.
+
+  **Result** After a fresh login, Hari called `GET /api/kyc/me` and received his saved name, birth date `1995-04-12`, status `Draft`, and the same case and application IDs returned by the first save. Maya received 404 before saving and only her own draft afterward, even when she supplied Hari’s case ID in the query string. An unsigned request received 401.
 
 **Depends on** [P04](#phase-04)
 
