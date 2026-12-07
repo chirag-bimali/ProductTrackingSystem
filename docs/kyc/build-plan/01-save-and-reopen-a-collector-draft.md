@@ -35,7 +35,9 @@ Persist a Collector case linked to the personal application, with empty business
 
 Expose the first-save operation through the dispatcher and SaveKycDraft. Derive the owner from the signed-in account and accept partial input.
 
-- [ ] **Verify** As Hari, save only a legal name. Capture the returned case and application IDs. Read the database as an observer and confirm one draft for Hari and no municipality assignment. An unsigned request cannot create one.
+- [x] **Verify** As Hari, save only a legal name. Capture the returned case and application IDs. Read the database as an observer and confirm one draft for Hari and no municipality assignment. An unsigned request cannot create one.
+
+  **Result** Hari signed in with the Collector role and posted only `legalName` to `/api/kyc/drafts`. The API returned HTTP 200 with case `07c0522f-b95b-42f1-8931-dd50350b8cf5` and application `6a598053-15c8-4f5f-9a4f-2fc70b1ece5e`. A separate PostgreSQL connection found one case and one personal draft, owned by Hari, with no business or review municipality. An unsigned request returned 401. Maya, signed in as a Farmer, received 403 even when her request body claimed the Collector role.
 
 **Depends on** [P02](#phase-02)
 
@@ -46,7 +48,9 @@ Expose the first-save operation through the dispatcher and SaveKycDraft. Derive 
 
 Update only the selected owner’s editable application through the existing-case save operation.
 
-- [ ] **Verify** Save a date of birth to Hari’s draft and confirm both original IDs and his existing name survive. Try the same case with Maya’s session and confirm the data stays unchanged.
+- [x] **Verify** Save a date of birth to Hari’s draft and confirm both original IDs and his existing name survive. Try the same case with Maya’s session and confirm the data stays unchanged.
+
+  **Result** Hari sent only `dateOfBirth: 1995-04-12` to the draft edit endpoint. HTTP 200 returned the original case ID `0bbf456e-1987-40db-81ad-4fc73c31b264` and application ID `01c980fe-acb1-4d6c-a1e8-8cbe362e3e49`. Maya signed in as another Collector and received HTTP 404 for the same case. A fresh PostgreSQL connection confirmed one case and one application, still owned by Hari, with his original name and the date he saved.
 
 **Depends on** [P03](#phase-03)
 

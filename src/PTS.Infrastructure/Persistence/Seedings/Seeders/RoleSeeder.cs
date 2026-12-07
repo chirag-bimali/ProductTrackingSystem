@@ -24,8 +24,8 @@ public class RoleSeeder(AppDbContext _db) : ISeeder
             .Roles.Where(r => seedRoleNameEns.Contains(r.NameEn))
             .ToListAsync(ct);
 
-        if (existingRoles.Any())
-            return;
+        // if (existingRoles.Any())
+        //     return;
 
         // now add which roles aren't already in the database
 

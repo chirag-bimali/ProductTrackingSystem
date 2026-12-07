@@ -30,13 +30,21 @@ public class PersonalKycApplication
         Id = Guid.NewGuid();
         UserId = userId;
         Status = KycApplicationStatus.Draft;
-        LegalName = legalName;
-        DateOfBirth = dateOfBirth;
-        CitizenshipNumber = citizenshipNumber;
-        ResidentialMunicipalityId = residentialMunicipalityId;
-        ResidentialWardId = residentialWardId;
-        ResidentialAddressLine = residentialAddressLine;
         CreatedAt = DateTime.UtcNow;
+        ApplyDraftDetails(legalName, dateOfBirth, citizenshipNumber,
+            residentialMunicipalityId, residentialWardId, residentialAddressLine);
         UpdatedAt = CreatedAt;
+    }
+
+    public void ApplyDraftDetails(string? legalName, DateOnly? dateOfBirth, string? citizenshipNumber,
+        int? residentialMunicipalityId, int? residentialWardId, string? residentialAddressLine)
+    {
+        LegalName = legalName ?? LegalName;
+        DateOfBirth = dateOfBirth ?? DateOfBirth;
+        CitizenshipNumber = citizenshipNumber ?? CitizenshipNumber;
+        ResidentialMunicipalityId = residentialMunicipalityId ?? ResidentialMunicipalityId;
+        ResidentialWardId = residentialWardId ?? ResidentialWardId;
+        ResidentialAddressLine = residentialAddressLine ?? ResidentialAddressLine;
+        UpdatedAt = DateTime.UtcNow;
     }
 }

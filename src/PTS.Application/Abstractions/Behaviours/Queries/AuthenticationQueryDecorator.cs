@@ -12,7 +12,7 @@ internal sealed class AuthenticationQueryDecorator<TQuery, TResponse>(
 {
     public Task<Result<TResponse>> Handle(TQuery query, CancellationToken ct)
     {
-        if (authentication.IsAuthorized())
+        if (authentication.IsAuthenticated())
             return inner.Handle(query, ct);
 
         return Task.FromResult<Result<TResponse>>(

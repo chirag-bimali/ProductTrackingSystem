@@ -24,6 +24,7 @@ public static class DependencyInjection
         services.AddSeeders();
 
         services.AddScoped<IUnitOfWork, UnitOfWork>();
+        services.AddScoped<IKycDraftRepository, KycDraftRepository>();
         services.AddScoped<IUserRepository, UserRepository>();
         services.AddScoped<IUserRoleRepository, UserRoleRepository>();
         services.AddScoped<IRoleRepository, RoleRepository>();
