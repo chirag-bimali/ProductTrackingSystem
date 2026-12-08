@@ -29,7 +29,7 @@ public sealed class KycSubmissionRepository(
 
         if (personal.Status is KycApplicationStatus.PendingReview or KycApplicationStatus.Approved)
             return Unit.Value;
-        if (personal.Status != KycApplicationStatus.Draft)
+        if (personal.Status is not (KycApplicationStatus.Draft or KycApplicationStatus.Rejected))
             return KycApplicationLock.NotEditable;
 
         var ward = await db

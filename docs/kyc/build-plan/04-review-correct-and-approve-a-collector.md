@@ -122,7 +122,9 @@ Condition both decision writes on the current version, municipality and pending 
 
 Reuse SubmitKyc on a rejected personal application. Revalidate fields and citizenship availability, update routing on submission, and append future decisions to the same application.
 
-- [ ] **Verify** Reject Hari’s identity, move his home municipality, replace one photo and save. Only after Resubmit does the case enter the new queue. IDs and the first decision stay intact. Repeat with a number someone else has since reserved and confirm resubmission fails.
+- [x] **Verify** Reject Hari’s identity, move his home municipality, replace one photo and save. Only after Resubmit does the case enter the new queue. IDs and the first decision stay intact. Repeat with a number someone else has since reserved and confirm resubmission fails.
+
+  **Result** On disposable PostgreSQL 18, Hari corrected his home municipality and replaced his photo after rejection. Neither edit returned him to a queue. Resubmission rejected a mismatched ward (400) and another owner’s reserved number (409), without changing the rejection, routing, or submission times. After correction, Submit returned 204 and placed the same application in Lalitpur’s queue. The case, application and document IDs and first case submission time stayed unchanged; the personal submission and ready times advanced. The Lalitpur admin downloaded the replacement photo and approved the application, appending a second decision without modifying the Kathmandu rejection.
 
 **Depends on** [P14](02-attach-personal-evidence.md#phase-14), [P19](03-submit-a-collector-application.md#phase-19), [P29](#phase-29)
 
