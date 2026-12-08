@@ -35,7 +35,9 @@ Add the database-backed uniqueness rule for pending and approved personal applic
 
 Connect SubmitKyc to validation, citizenship reservation, home municipality assignment, pending status, submission time and ready time. Commit together.
 
-- [ ] **Verify** Submit Hari from Kathmandu Ward 10. One personal case is pending in Kathmandu with timestamps and no business. Submit Maya using Hari’s reserved number. Her case stays editable with no successful submission timestamps.
+- [x] **Verify** Submit Hari from Kathmandu Ward 10. One personal case is pending in Kathmandu with timestamps and no business. Submit Maya using Hari’s reserved number. Her case stays editable with no successful submission timestamps.
+
+  **Result** On disposable PostgreSQL 18, the Submit endpoint returned 400 for a missing citizenship back image and 404 for another Collector’s case. The complete Ward 10 application returned 204 and entered PendingReview in Kathmandu, with matching submission and ready times and no business link. A second Collector using the same citizenship number received 409; her draft retained no review assignment or timestamps and accepted a subsequent edit.
 
 **Depends on** [P17](#phase-17), [P18](#phase-18)
 

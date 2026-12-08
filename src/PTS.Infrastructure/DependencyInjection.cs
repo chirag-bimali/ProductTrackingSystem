@@ -26,6 +26,7 @@ public static class DependencyInjection
 
         services.AddScoped<IUnitOfWork, UnitOfWork>();
         services.AddScoped<IKycDraftRepository, KycDraftRepository>();
+        services.AddScoped<IKycSubmissionRepository, KycSubmissionRepository>();
         services.AddSingleton<IPrivateFileStore, LocalPrivateFileStore>();
         services.AddScoped<IKycDocumentWriter, KycDocumentWriter>();
         services.AddScoped<IUserRepository, UserRepository>();

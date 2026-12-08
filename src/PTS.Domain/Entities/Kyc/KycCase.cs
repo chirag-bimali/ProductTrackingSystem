@@ -11,6 +11,12 @@ public class KycCase
 
     private KycCase() { }
 
+    public void RouteForReview(int municipalityId, DateTime submittedAt)
+    {
+        ReviewMunicipalityId = municipalityId;
+        SubmittedAt ??= submittedAt;
+    }
+
     public KycCase(Guid personalKycApplicationId)
     {
         Id = Guid.NewGuid();

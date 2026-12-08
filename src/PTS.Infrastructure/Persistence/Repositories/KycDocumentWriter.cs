@@ -38,7 +38,7 @@ public sealed class KycDocumentWriter(
             caseId = saved.CaseId;
         }
         // Serialize slot updates and keep the application editable until the new reference commits.
-        var editable = await LockEditableApplicationAsync(ownerId, caseId.Value, ct);
+        var editable = await db.LockEditableApplicationAsync(ownerId, caseId.Value, ct);
         if (!editable.TryGetValue(out var personal, out var editError))
             return editError;
 
@@ -107,7 +107,7 @@ public sealed class KycDocumentWriter(
     )
     {
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
-        var editable = await LockEditableApplicationAsync(ownerId, caseId, ct);
+        var editable = await db.LockEditableApplicationAsync(ownerId, caseId, ct);
         if (!editable.TryGetValue(out var personal, out var error))
             return error;
 
@@ -121,30 +121,6 @@ public sealed class KycDocumentWriter(
 
         await transaction.CommitAsync(ct);
         return Unit.Value;
-    }
-
-    private async Task<Result<PersonalKycApplication>> LockEditableApplicationAsync(
-        Guid ownerId,
-        Guid caseId,
-        CancellationToken ct
-    )
-    {
-        var personal = await db
-            .PersonalKycApplications.FromSql(
-                $"""
-                SELECT p.* FROM "PersonalKycApplications" p
-                JOIN "KycCases" c ON c."PersonalKycApplicationId" = p."Id"
-                WHERE c."Id" = {caseId} AND p."UserId" = {ownerId}
-                  AND c."BusinessKycApplicationId" IS NULL
-                FOR UPDATE OF p
-                """
-            )
-            .SingleOrDefaultAsync(ct);
-        if (personal is null)
-            return Error.NotFound("kyc.case_not_found", "The KYC case was not found.");
-        if (personal.Status != KycApplicationStatus.Draft)
-            return Error.Conflict("kyc.not_editable", "The personal application is not editable.");
-        return personal;
     }
 
     private static UploadedKycDocument Describe(Guid caseId, KycDocument document) =>

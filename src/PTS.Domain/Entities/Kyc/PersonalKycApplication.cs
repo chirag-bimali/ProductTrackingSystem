@@ -15,6 +15,16 @@ public class PersonalKycApplication
 
     public DateTime CreatedAt { get; private set; }
     public DateTime UpdatedAt { get; private set; }
+    public DateTime? SubmittedAt { get; private set; }
+    public DateTime? ReadyForReviewAt { get; private set; }
+
+    public void SubmitForReview(DateTime submittedAt)
+    {
+        Status = KycApplicationStatus.PendingReview;
+        SubmittedAt = submittedAt;
+        ReadyForReviewAt = submittedAt;
+        UpdatedAt = submittedAt;
+    }
 
     private PersonalKycApplication() { }
 

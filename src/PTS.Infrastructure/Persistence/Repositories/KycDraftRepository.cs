@@ -118,24 +118,15 @@ public sealed class KycDraftRepository(AppDbContext db, IUnitOfWork unitOfWork)
         CancellationToken ct
     )
     {
-        var personal = await (
-            from kycCase in db.KycCases
-            join application in db.PersonalKycApplications
-                on kycCase.PersonalKycApplicationId equals application.Id
-            where
-                kycCase.Id == caseId
-                && kycCase.BusinessKycApplicationId == null
-                && application.UserId == ownerId
-            select application
-        ).SingleOrDefaultAsync(ct);
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        var editable = await db.LockEditableApplicationAsync(ownerId, caseId, ct);
+        if (!editable.TryGetValue(out var personal, out var error))
+            return error;
 
-        if (personal is null)
-            return Error.NotFound("kyc.case_not_found", "The KYC case was not found.");
-
-        if (personal.Status != KycApplicationStatus.Draft)
-            return Error.Conflict("kyc.not_editable", "The personal application is not editable.");
-
-        return await SaveDetailsAsync(personal, caseId, draft, ct);
+        var result = await SaveDetailsAsync(personal, caseId, draft, ct);
+        if (result.IsSuccess)
+            await transaction.CommitAsync(ct);
+        return result;
     }
 
     private async Task<Result<SavedKycDraft>> SaveDetailsAsync(
