@@ -15,6 +15,17 @@ internal static class KycApplicationLock
         CancellationToken ct
     )
     {
+        var locked = await db.LockOwnedApplicationAsync(ownerId, caseId, ct);
+        if (!locked.TryGetValue(out var personal, out var error))
+            return error;
+        if (personal.Status != KycApplicationStatus.Draft)
+            return NotEditable;
+        return personal;
+    }
+
+    internal static async Task<Result<PersonalKycApplication>> LockOwnedApplicationAsync(
+        this AppDbContext db, Guid ownerId, Guid caseId, CancellationToken ct)
+    {
         var personal = await db
             .PersonalKycApplications.FromSql(
                 $"""
@@ -28,8 +39,6 @@ internal static class KycApplicationLock
             .SingleOrDefaultAsync(ct);
         if (personal is null)
             return Error.NotFound("kyc.case_not_found", "The KYC case was not found.");
-        if (personal.Status != KycApplicationStatus.Draft)
-            return NotEditable;
         return personal;
     }
 }

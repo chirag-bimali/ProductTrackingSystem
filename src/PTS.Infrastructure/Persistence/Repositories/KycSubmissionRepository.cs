@@ -5,6 +5,7 @@ using PTS.Application.Abstractions.Messaging;
 using PTS.Application.Abstractions.Persistence;
 using PTS.Application.Common.Response;
 using PTS.Application.Features.Kyc.Commands.SubmitKyc;
+using PTS.Domain.Entities.Kyc;
 
 namespace PTS.Infrastructure.Persistence.Repositories;
 
@@ -21,10 +22,15 @@ public sealed class KycSubmissionRepository(
     {
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
 
-        var editable = await db.LockEditableApplicationAsync(ownerId, caseId, ct);
+        var locked = await db.LockOwnedApplicationAsync(ownerId, caseId, ct);
 
-        if (!editable.TryGetValue(out var personal, out var error))
+        if (!locked.TryGetValue(out var personal, out var error))
             return error;
+
+        if (personal.Status is KycApplicationStatus.PendingReview or KycApplicationStatus.Approved)
+            return Unit.Value;
+        if (personal.Status != KycApplicationStatus.Draft)
+            return KycApplicationLock.NotEditable;
 
         var ward = await db
             .Wards.AsNoTracking()

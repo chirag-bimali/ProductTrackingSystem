@@ -61,7 +61,9 @@ Enforce read-only pending and approved state on the existing save, upload and re
 
 Make a retry of an already accepted Submit leave the original case, timestamps, and state intact.
 
-- [ ] **Verify** Send the same submit operation twice, including a double-click. Count one case, compare both submission and ready times, and verify neither moved on the retry.
+- [x] **Verify** Send the same submit operation twice, including a double-click. Count one case, compare both submission and ready times, and verify neither moved on the retry.
+
+  **Result** On disposable PostgreSQL 18, two concurrent Submit requests and a later retry all returned 204. The database recorded one personal application update and one case; the case and application submission times and the ready-for-review time retained their original values. A non-owner received 404. A retry after approval returned 204 without changing the approved record.
 
 **Depends on** [P19](#phase-19)
 
