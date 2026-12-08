@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using PTS.Application.Abstractions.Messaging;
+using PTS.Application.Features.Kyc.Commands.ApproveKyc;
 using PTS.Application.Features.Kyc.Commands.RejectKyc;
 using PTS.Application.Features.Kyc.Queries.GetApplicantReview;
 using PTS.Application.Features.Kyc.Queries.GetReviewQueue;
@@ -12,6 +13,14 @@ namespace PTS.API.Controllers;
 public sealed class KycReviewController(IDispatcher dispatcher) : ApiControllerBase
 {
     public sealed record RejectRequest(uint ExpectedVersion, string Reason);
+    public sealed record ApproveRequest(uint ExpectedVersion);
+
+    [HttpPost("personal/{applicationId:guid}/approve")]
+    public async Task<IActionResult> ApprovePersonal(Guid applicationId, [FromBody] ApproveRequest request, CancellationToken ct)
+    {
+        var command = new ApproveKycCommand(applicationId, request.ExpectedVersion);
+        return FromNoContent(await dispatcher.DispatchCommand<ApproveKycCommand, Unit>(command, ct));
+    }
 
     [HttpPost("personal/{applicationId:guid}/reject")]
     public async Task<IActionResult> RejectPersonal(Guid applicationId, [FromBody] RejectRequest request, CancellationToken ct)

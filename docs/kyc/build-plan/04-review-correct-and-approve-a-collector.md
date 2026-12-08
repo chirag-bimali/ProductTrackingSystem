@@ -96,7 +96,9 @@ Implement RejectKyc for an assigned, pending personal application with an expect
 
 Implement the separate ApproveKyc handler. Persist approval and one history entry while maintaining the citizenship reservation.
 
-- [ ] **Verify** Approve a pending Collector. Verify the actor, decision time and municipality, one approved personal application, zero businesses, and the same number blocked for a different account.
+- [x] **Verify** Approve a pending Collector. Verify the actor, decision time and municipality, one approved personal application, zero businesses, and the same number blocked for a different account.
+
+  **Result** On disposable PostgreSQL 18, the assigned LocalAdmin received 204. The Collector left the pending queue with one approved personal application, no business link, and one approval history entry with the admin, municipality and decision time. Another owner's submission with the same citizenship number returned 409. Wrong-role, wrong-municipality, stale-version and repeated approval requests created no additional decision.
 
 **Depends on** [P18](03-submit-a-collector-application.md#phase-18), [P24](#phase-24), [P28](#phase-28)
 

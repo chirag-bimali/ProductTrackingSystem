@@ -37,6 +37,14 @@ public class PersonalKycApplication
         UpdatedAt = reviewedAt;
     }
 
+    public void Approve(DateTime reviewedAt)
+    {
+        if (Status != KycApplicationStatus.PendingReview)
+            throw new InvalidOperationException("Only a pending application can be approved.");
+        Status = KycApplicationStatus.Approved;
+        UpdatedAt = reviewedAt;
+    }
+
     public PersonalKycApplication(
         Guid userId,
         string? legalName = null,
