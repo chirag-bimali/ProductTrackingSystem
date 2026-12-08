@@ -48,7 +48,9 @@ Connect SubmitKyc to validation, citizenship reservation, home municipality assi
 
 Enforce read-only pending and approved state on the existing save, upload and remove operations. Carry the same rule into draft deletion in phase 41.
 
-- [ ] **Verify** Send direct edit, replacement and removal requests for Hari’s submitted case. Compare IDs, fields and file references with the original. Repeat on an approved fixture. All original data remains intact.
+- [x] **Verify** Send direct edit, replacement and removal requests for Hari’s submitted case. Compare IDs, fields and file references with the original. Repeat on an approved fixture. All original data remains intact.
+
+  **Result** On disposable PostgreSQL 18, both PendingReview and Approved returned 409 (`kyc.not_editable`) for first-save, edit, first-upload, replacement, and removal requests. Before-and-after snapshots of all personal, case, and document rows and stored file bytes matched. The owner could still reopen the case and download the original file.
 
 **Depends on** [P19](#phase-19)
 

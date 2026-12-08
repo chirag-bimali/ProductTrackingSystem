@@ -58,10 +58,22 @@ public sealed class KycDraftRepository(AppDbContext db, IUnitOfWork unitOfWork)
         CancellationToken ct
     )
     {
-        var personal = await db.PersonalKycApplications.SingleOrDefaultAsync(
-            p => p.UserId == ownerId,
-            ct
-        );
+        // A first upload already owns a transaction that must include its file reference.
+        await using var transaction = db.Database.CurrentTransaction is null
+            ? await db.Database.BeginTransactionAsync(ct)
+            : null;
+        var result = await FindOrCreateDraftAsync(ownerId, draft, ct);
+        if (result.IsSuccess && transaction is not null)
+            await transaction.CommitAsync(ct);
+        return result;
+    }
+
+    private async Task<Result<SavedKycDraft>> FindOrCreateDraftAsync(
+        Guid ownerId, SaveKycDraftCommand draft, CancellationToken ct)
+    {
+        var personal = await db.PersonalKycApplications.FromSql(
+            $"""SELECT * FROM "PersonalKycApplications" WHERE "UserId" = {ownerId} FOR UPDATE"""
+        ).SingleOrDefaultAsync(ct);
         if (personal is null)
         {
             personal = new PersonalKycApplication(ownerId);
@@ -69,6 +81,8 @@ public sealed class KycDraftRepository(AppDbContext db, IUnitOfWork unitOfWork)
         }
         else
         {
+            if (personal.Status != KycApplicationStatus.Draft)
+                return KycApplicationLock.NotEditable;
             var existing = await FindCollectorDraftAsync(ownerId, ct);
             if (existing is not null)
                 return existing;
@@ -98,6 +112,9 @@ public sealed class KycDraftRepository(AppDbContext db, IUnitOfWork unitOfWork)
             var existing = await FindCollectorDraftAsync(ownerId, ct);
             if (existing is null)
                 throw;
+            var editable = await db.LockEditableApplicationAsync(ownerId, existing.CaseId, ct);
+            if (!editable.TryGetValue(out _, out var error))
+                return error;
             return existing;
         }
     }
