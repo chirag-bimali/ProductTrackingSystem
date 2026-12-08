@@ -35,7 +35,9 @@ Return GetApplicantReview with editable-action eligibility, current version, and
 
 Add the reviewer branch to the protected document read. Scope it to the case assigned for personal review.
 
-- [ ] **Verify** Kathmandu’s admin opens Hari’s front image. Another municipality and an unrelated owner request the same file ID and receive no bytes.
+- [x] **Verify** Kathmandu’s admin opens Hari’s front image. Another municipality and an unrelated owner request the same file ID and receive no bytes.
+
+  **Result** On disposable PostgreSQL 18, Hari and the Kathmandu LocalAdmin downloaded the original JPEG byte for byte. The Lalitpur admin and an unrelated Collector received 404 for the same ID, and an unsigned request received 401. The reviewer also received 404 when the application was Draft, Approved, or Rejected; Hari retained access.
 
 **Depends on** [P12](02-attach-personal-evidence.md#phase-12), [P24](#phase-24)
 
