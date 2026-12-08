@@ -48,7 +48,16 @@ public sealed class KycDraftRepository(AppDbContext db, IUnitOfWork unitOfWork)
                         d.DocumentType.ToString(),
                         d.UploadedAt
                     ))
-                    .ToList()
+                    .ToList(),
+                personal.Status == KycApplicationStatus.Rejected
+                    ? db.KycReviewHistory
+                        .Where(review => review.PersonalKycApplicationId == personal.Id
+                            && review.Decision == KycReviewDecision.Rejected)
+                        .OrderByDescending(review => review.ReviewedAt)
+                        .ThenByDescending(review => review.Id)
+                        .Select(review => review.Reason)
+                        .FirstOrDefault()
+                    : null
             )
         ).SingleOrDefaultAsync(ct);
 

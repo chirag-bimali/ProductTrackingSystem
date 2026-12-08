@@ -14,5 +14,6 @@ public sealed record MyKycDraft(
     int? ResidentialMunicipalityId,
     int? ResidentialWardId,
     string? ResidentialAddressLine,
-    IReadOnlyList<KycDocumentMetadata> Documents
+    IReadOnlyList<KycDocumentMetadata> Documents,
+    string? RejectionReason
 );

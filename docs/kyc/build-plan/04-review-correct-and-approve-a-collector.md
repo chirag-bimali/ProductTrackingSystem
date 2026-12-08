@@ -159,6 +159,8 @@ Add independent Approve and Reject actions on the personal panel. Reject prompts
 
 Display the saved rejection reason, reopen the rejected application, and bind Resubmit to the same submit handler.
 
+Backend: `GET /api/kyc/me` includes `rejectionReason` for a rejected personal application. It returns the most recent rejection reason for that application and returns null for other statuses. Corrections use the existing edit, document and submit endpoints. The browser check remains open.
+
 - [ ] **Verify** From the applicant UI, fix only the citizenship back. Save and refresh, then resubmit. The front and photo survive, the personal ID is unchanged, and the form becomes read-only again.
 
 **Depends on** [P22](03-submit-a-collector-application.md#phase-22), [P32](#phase-32)
