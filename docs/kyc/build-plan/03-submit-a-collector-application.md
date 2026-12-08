@@ -22,7 +22,9 @@ Validate legal name, date of birth, citizenship number, home municipality and wa
 
 Add the database-backed uniqueness rule for pending and approved personal applications, with the owner’s own record eligible for reuse.
 
-- [ ] **Verify** Using persistence fixtures, store the same number on two drafts. Race their transitions to PendingReview. Exactly one commits. An approved record with that number also blocks a different owner.
+- [x] **Verify** Using persistence fixtures, store the same number on two drafts. Race their transitions to PendingReview. Exactly one commits. An approved record with that number also blocks a different owner.
+
+  **Result** On disposable PostgreSQL 18, two owners saved drafts with `00123`. Two concurrent transactions attempted to move them to PendingReview. One committed; the other received unique violation `23505` and remained Draft. Updating the winner to Approved preserved its reservation without a self-conflict. The other owner could move to PendingReview only after the winning record was marked Rejected.
 
 **Depends on** [P01](01-save-and-reopen-a-collector-draft.md#phase-01)
 

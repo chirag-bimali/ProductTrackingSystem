@@ -12,6 +12,12 @@ public class PersonalKycApplicationConfiguration : IEntityTypeConfiguration<Pers
     {
         builder.HasKey(application => application.Id);
 
+        builder.HasIndex(application => application.CitizenshipNumber)
+            .IsUnique()
+            .HasFilter(
+                $"\"Status\" IN ({(int)KycApplicationStatus.PendingReview}, {(int)KycApplicationStatus.Approved})"
+            );
+
         builder.HasOne<User>()
             .WithOne()
             .HasForeignKey<PersonalKycApplication>(application => application.UserId)
