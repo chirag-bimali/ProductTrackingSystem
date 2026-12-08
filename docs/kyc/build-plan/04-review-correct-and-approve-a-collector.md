@@ -109,7 +109,9 @@ Implement the separate ApproveKyc handler. Persist approval and one history entr
 
 Condition both decision writes on the current version, municipality and pending state. Return the winning outcome or a refresh conflict to the losing caller.
 
-- [ ] **Verify** Load one version in two admin sessions. Race approval and rejection from a synchronization point. Either outcome may win. Exactly one status transition and one decision entry commit.
+- [x] **Verify** Load one version in two admin sessions. Race approval and rejection from a synchronization point. Either outcome may win. Exactly one status transition and one decision entry commit.
+
+  **Result** On disposable PostgreSQL 18, two Kathmandu admins opened the same pending version. A third transaction held the application row until both HTTP decision requests were waiting on the lock. After release, approval returned 204 and rejection returned 409 (`kyc.review_changed`). A database trigger counted exactly one transition from PendingReview to Approved. Review history contained only the winning approval, with its reviewer, municipality and application ID.
 
 **Depends on** [P29](#phase-29), [P30](#phase-30)
 
