@@ -18,7 +18,7 @@ internal static class KycApplicationLock
         var locked = await db.LockOwnedApplicationAsync(ownerId, caseId, ct);
         if (!locked.TryGetValue(out var personal, out var error))
             return error;
-        if (personal.Status != KycApplicationStatus.Draft)
+        if (personal.Status is not (KycApplicationStatus.Draft or KycApplicationStatus.Rejected))
             return NotEditable;
         return personal;
     }
@@ -29,7 +29,7 @@ internal static class KycApplicationLock
         var personal = await db
             .PersonalKycApplications.FromSql(
                 $"""
-                SELECT p.* FROM "PersonalKycApplications" p
+                SELECT p.*, p.xmin FROM "PersonalKycApplications" p
                 JOIN "KycCases" c ON c."PersonalKycApplicationId" = p."Id"
                 WHERE c."Id" = {caseId} AND p."UserId" = {ownerId}
                   AND c."BusinessKycApplicationId" IS NULL

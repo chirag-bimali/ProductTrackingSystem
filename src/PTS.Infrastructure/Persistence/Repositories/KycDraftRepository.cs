@@ -69,11 +69,16 @@ public sealed class KycDraftRepository(AppDbContext db, IUnitOfWork unitOfWork)
     }
 
     private async Task<Result<SavedKycDraft>> FindOrCreateDraftAsync(
-        Guid ownerId, SaveKycDraftCommand draft, CancellationToken ct)
+        Guid ownerId,
+        SaveKycDraftCommand draft,
+        CancellationToken ct
+    )
     {
-        var personal = await db.PersonalKycApplications.FromSql(
-            $"""SELECT * FROM "PersonalKycApplications" WHERE "UserId" = {ownerId} FOR UPDATE"""
-        ).SingleOrDefaultAsync(ct);
+        var personal = await db
+            .PersonalKycApplications.FromSql(
+                $"""SELECT *, xmin FROM "PersonalKycApplications" WHERE "UserId" = {ownerId} FOR UPDATE"""
+            )
+            .SingleOrDefaultAsync(ct);
         if (personal is null)
         {
             personal = new PersonalKycApplication(ownerId);
@@ -81,7 +86,9 @@ public sealed class KycDraftRepository(AppDbContext db, IUnitOfWork unitOfWork)
         }
         else
         {
-            if (personal.Status != KycApplicationStatus.Draft)
+            if (
+                personal.Status is not (KycApplicationStatus.Draft or KycApplicationStatus.Rejected)
+            )
                 return KycApplicationLock.NotEditable;
             var existing = await FindCollectorDraftAsync(ownerId, ct);
             if (existing is not null)

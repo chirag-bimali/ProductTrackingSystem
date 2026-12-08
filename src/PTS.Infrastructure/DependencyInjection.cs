@@ -30,6 +30,7 @@ public static class DependencyInjection
         services.AddScoped<IKycDraftRepository, KycDraftRepository>();
         services.AddScoped<IKycSubmissionRepository, KycSubmissionRepository>();
         services.AddScoped<IKycReviewReader, KycReviewReader>();
+        services.AddScoped<IKycReviewWriter, KycReviewWriter>();
         services.AddSingleton<IPrivateFileStore, LocalPrivateFileStore>();
         services.AddScoped<IKycDocumentWriter, KycDocumentWriter>();
         services.AddScoped<IUserRepository, UserRepository>();

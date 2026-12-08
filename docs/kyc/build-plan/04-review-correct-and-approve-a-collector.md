@@ -83,7 +83,9 @@ Add the append-only decision record and mapping for an application, decision, re
 
 Implement RejectKyc for an assigned, pending personal application with an expected version. Save the status, nonblank reason and history together, releasing the number as part of rejection.
 
-- [ ] **Verify** Reject a blank reason and a request from the wrong municipality without writing history. Reject as the assigned admin with a reason. Verify one decision, the owner can edit, and another account can now reserve the number.
+- [x] **Verify** Reject a blank reason and a request from the wrong municipality without writing history. Reject as the assigned admin with a reason. Verify one decision, the owner can edit, and another account can now reserve the number.
+
+  **Result** On disposable PostgreSQL 18, a blank reason returned 400, an unrelated municipality 404, a stale version 409, and an applicant 403. None wrote history. A forced history-write failure also left the application pending at its original version. The assigned admin then rejected it (204), recording one decision. A retry returned 409. The owner edited the rejected application, and another owner successfully submitted with the released citizenship number.
 
 **Depends on** [P18](03-submit-a-collector-application.md#phase-18), [P24](#phase-24), [P28](#phase-28)
 
