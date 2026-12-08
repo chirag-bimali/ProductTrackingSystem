@@ -172,6 +172,8 @@ Backend: `GET /api/kyc/me` includes `rejectionReason` for a rejected personal ap
 
 In a resubmitted detail view, place the last rejection reason next to the current evidence.
 
+Backend: `GET /api/kycreview/applicants/{userId}` returns `previousRejectionReason` alongside the current document list. It is null on the first review. After resubmission, the currently assigned reviewer can read the last rejection reason even if a different admin recorded it. Reading the detail does not change history.
+
 - [ ] **Verify** As a different assigned admin, open Hari’s corrected application and see the old reason beside the new back image. Reading history still returns the original reviewer and time.
 
 **Depends on** [P27](#phase-27), [P32](#phase-32)

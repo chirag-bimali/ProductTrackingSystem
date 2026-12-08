@@ -18,5 +18,6 @@ public sealed record ApplicantReview(
     string? ResidentialAddressLine,
     bool CanApprove,
     bool CanReject,
-    IReadOnlyList<KycDocumentMetadata> Documents
+    IReadOnlyList<KycDocumentMetadata> Documents,
+    string? PreviousRejectionReason
 );

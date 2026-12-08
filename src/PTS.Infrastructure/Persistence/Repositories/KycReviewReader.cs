@@ -80,7 +80,14 @@ public sealed class KycReviewReader(AppDbContext db) : IKycReviewReader
                         d.DocumentType.ToString(),
                         d.UploadedAt
                     ))
-                    .ToList()
+                    .ToList(),
+                db.KycReviewHistory
+                    .Where(review => review.PersonalKycApplicationId == row.Personal.Id
+                        && review.Decision == KycReviewDecision.Rejected)
+                    .OrderByDescending(review => review.ReviewedAt)
+                    .ThenByDescending(review => review.Id)
+                    .Select(review => review.Reason)
+                    .FirstOrDefault()
             ))
             .SingleOrDefaultAsync(ct);
 }
