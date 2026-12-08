@@ -17,6 +17,7 @@ public class AppDbContext(
     public DbSet<PersonalKycApplication> PersonalKycApplications => Set<PersonalKycApplication>();
     public DbSet<KycCase> KycCases => Set<KycCase>();
     public DbSet<KycDocument> KycDocuments => Set<KycDocument>();
+    public DbSet<KycReviewHistory> KycReviewHistory => Set<KycReviewHistory>();
     public DbSet<LocalAdmin> LocalAdmins => Set<LocalAdmin>();
     public DbSet<Factory> Factories => Set<Factory>();
     public DbSet<Location> Locations => Set<Location>();

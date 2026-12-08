@@ -70,7 +70,9 @@ Show the selected citizenship image alongside the entered name, birth date and n
 
 Add the append-only decision record and mapping for an application, decision, reviewer, municipality, reason and timestamp. Validate the reviewed application link.
 
-- [ ] **Verify** Round-trip a rejection, then append a later approval for the same personal ID. Read both in order with their distinct reviewers and original municipalities. A history entry with no owning application is refused.
+- [x] **Verify** Round-trip a rejection, then append a later approval for the same personal ID. Read both in order with their distinct reviewers and original municipalities. A history entry with no owning application is refused.
+
+  **Result** On disposable PostgreSQL 18, a rejection and a later approval for one personal application retained their original reviewers, municipalities, reason and dates, even after the first reviewer changed municipality. The database refused missing or nonexistent application links, blank rejection reasons, invalid decisions, and attempts to update, delete or truncate history. The local migration applied, rolled back and reapplied successfully.
 
 **Depends on** [P02](01-save-and-reopen-a-collector-draft.md#phase-02)
 

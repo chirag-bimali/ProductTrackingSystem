@@ -21,7 +21,9 @@ public static class DependencyInjection
         string connectionString
     )
     {
-        services.AddDbContext<AppDbContext>(options => options.UseNpgsql(connectionString));
+        services.AddDbContext<AppDbContext>(options => options.UseNpgsql(connectionString)
+            .ReplaceService<Microsoft.EntityFrameworkCore.Migrations.IMigrationsSqlGenerator,
+                KycHistoryMigrationsSqlGenerator>());
         services.AddSeeders();
 
         services.AddScoped<IUnitOfWork, UnitOfWork>();
