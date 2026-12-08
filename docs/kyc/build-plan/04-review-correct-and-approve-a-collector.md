@@ -135,7 +135,9 @@ Reuse SubmitKyc on a rejected personal application. Revalidate fields and citize
 
 Carry the expected review version across the API boundary and advance it before a corrected application re-enters review.
 
-- [ ] **Verify** Ram opens version 1. Sita rejects it. Hari resubmits to the same municipality. Ram’s version 1 approval fails even though the application is pending again. Reloading lets Ram decide the corrected version.
+- [x] **Verify** Ram opens version 1. Sita rejects it. Hari resubmits to the same municipality. Ram’s version 1 approval fails even though the application is pending again. Reloading lets Ram decide the corrected version.
+
+  **Result** On PostgreSQL 18, Ram opened version 770. Sita rejected it, then Hari corrected his address and resubmitted to the same municipality. Ram’s approval using 770 returned 409 (`kyc.review_changed`); the rejection remained the only history entry. Reloading showed the corrected address, pending status and version 776. Approval using 776 returned 204 and added the second history entry. These version numbers are specific to this run.
 
 **Depends on** [P31](#phase-31), [P32](#phase-32)
 
