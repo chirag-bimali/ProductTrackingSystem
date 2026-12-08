@@ -9,7 +9,9 @@ Use two local admins assigned to Kathmandu and one assigned to Lalitpur. Save th
 
 Implement the first GetReviewQueue projection for Collectors. Resolve the reviewer municipality from the signed-in LocalAdmin assignment.
 
-- [ ] **Verify** Create a pending Collector in each municipality and a draft in Kathmandu. Kathmandu’s admin sees only the Kathmandu pending person. An applicant account cannot read the queue.
+- [x] **Verify** Create a pending Collector in each municipality and a draft in Kathmandu. Kathmandu’s admin sees only the Kathmandu pending person. An applicant account cannot read the queue.
+
+  **Result** On disposable PostgreSQL 18, the Kathmandu and Lalitpur queues each returned only their own pending Collector. The Kathmandu draft was absent, and a Collector received HTTP 403.
 
 **Depends on** [P19](03-submit-a-collector-application.md#phase-19)
 
@@ -20,7 +22,9 @@ Implement the first GetReviewQueue projection for Collectors. Resolve the review
 
 Return GetApplicantReview with editable-action eligibility, current version, and allowed file references. Opening it is a read.
 
-- [ ] **Verify** Two Kathmandu admins open the same Collector. Both receive the same pending version and no history row is created. A Lalitpur admin cannot read those details by supplying Hari’s ID.
+- [x] **Verify** Two Kathmandu admins open the same Collector. Both receive the same pending version and no history row is created. A Lalitpur admin cannot read those details by supplying Hari’s ID.
+
+  **Result** Two Kathmandu admins received identical details, action flags, document IDs and the current PostgreSQL row version. The reads made no changes to the case, application or documents and did not create a review decision. The Lalitpur admin received 404 for Hari; a Collector received 403. File storage keys were not returned.
 
 **Depends on** [P23](#phase-23)
 

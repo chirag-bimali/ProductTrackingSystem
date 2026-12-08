@@ -5,6 +5,7 @@ public class PersonalKycApplication
     public Guid Id { get; private set; }
     public Guid UserId { get; private set; }
     public KycApplicationStatus Status { get; private set; }
+    public uint Version { get; private set; }
 
     public string? LegalName { get; private set; }
     public DateOnly? DateOfBirth { get; private set; }

@@ -11,6 +11,7 @@ public class PersonalKycApplicationConfiguration : IEntityTypeConfiguration<Pers
     public void Configure(EntityTypeBuilder<PersonalKycApplication> builder)
     {
         builder.HasKey(application => application.Id);
+        builder.Property(application => application.Version).IsRowVersion();
 
         builder.HasIndex(application => application.CitizenshipNumber)
             .IsUnique()
