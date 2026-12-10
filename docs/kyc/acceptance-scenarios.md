@@ -8,13 +8,12 @@ These scenarios describe expected behavior for a future build. The locations, na
 
 | Scenario | Action | Expected result |
 |---|---|---|
-| <a name="scenario-collector-submit"></a>Collector with home address in Kathmandu, Ward 10 | Submit complete personal KYC | A personal-only case goes to Kathmandu. Personal approval completes onboarding. |
+| Collector | Sign in and attempt to open, save, upload to or submit onboarding | Sign-in succeeds; application-layer permissions deny onboarding. No KYC case or file is created. No Collector-specific query filter is needed. |
 | <a name="scenario-farmer-route"></a>Farmer lives in Kathmandu and farms in Lalitpur | Submit personal and farm forms together | Lalitpur reviews both applications sequentially. The farm waits for personal approval. |
-| <a name="scenario-second-before-approval"></a>Retailer with a pending, unapproved identity | Try to submit a second retail business | The second business submission waits until personal KYC is approved. |
-| <a name="scenario-second-after-approval"></a>Retailer with approved identity and first shop still pending | Submit another retail business | Only the new business enters review. It receives its own case and application ID. |
+| Owner before or after initial approval | Try to add another business | No additional-business onboarding is available. Existing sections and decisions are unchanged. |
 | <a name="scenario-rejected-fixed-role"></a>Retailer with a rejected business | Try to apply as a farmer | The fixed role still permits only Retail. Rejection does not unlock Farm. |
-| <a name="scenario-approved-access"></a>Retailer with an approved shop and another rejected shop | Use the approved shop | Access to the approved shop continues. The rejected shop remains editable for correction. |
-| <a name="scenario-discard-draft"></a>Returning applicant with an unsubmitted shop draft | Discard this draft | The shop draft is removed. The applicant’s personal KYC and other business cases survive. |
+| Owner | Try to operate the initial business | Personal approval alone is insufficient. Access begins only when the initial business is also approved. |
+| <a name="scenario-discard-draft"></a>Returning applicant with an unsubmitted shop draft | Discard this draft | The shop draft is removed. The applicant’s personal KYC survives. |
 | <a name="scenario-locked-submission"></a>Owner with a submitted application | Try to delete it or change fields during review | The submitted application and its files remain available for review and read-only to the owner. |
 
 ## Drafts, values, and uploads
@@ -31,10 +30,13 @@ These scenarios describe expected behavior for a future build. The locations, na
 | <a name="scenario-one-page"></a>Upload a single-page registration certificate or land ownership paper | Accept its JPG/JPEG or PNG up to 5 MB. |
 | <a name="scenario-multi-page"></a>Upload a multiple-page registration certificate or farm land document | Accept one ordered PDF up to 15 MB for that particular document. |
 | <a name="scenario-size-boundary"></a>Upload an image over 5 MB or a permitted PDF over 15 MB | Reject that file while preserving other accepted uploads. A file exactly at its permitted limit is accepted. |
-| <a name="scenario-business-type-missing"></a>Submit a Factory or Farm application without its type | Identify the missing free-text type. A farm uses land ownership proof. A factory uses PAN and registration certificates. |
+| <a name="scenario-business-type-missing"></a>Submit a Factory or Farm application without its type | Identify the missing free-text type. A farm requires exactly one Proof of Land Use (ownership or lease). A factory uses PAN and registration certificates. |
 | <a name="scenario-concurrent-number"></a>Two accounts save drafts using the same citizenship number | Both may save. On Submit only one account can reserve that number, even if the requests arrive together. |
 | <a name="scenario-released-number"></a>The reserving identity is rejected | Another account may submit the number. The first applicant’s resubmission must check it again. |
-| <a name="scenario-approved-number"></a>The reserving identity is approved | The number remains reserved against other accounts. Its owner can reuse that approved identity. |
+| <a name="scenario-approved-number"></a>The reserving identity is approved | The number remains reserved against other accounts. A business rejection or transfer does not release it. |
+| Farmer saves a draft without land evidence | Saving succeeds. Initial submission fails until exactly one proof is attached. |
+| Farmer submits a Land Lease Agreement instead of a Land Ownership Document | Either kind alone meets the requirement; providing both does not. The reviewer sees the kind and the corresponding file. |
+| Farmer replaces an ownership document with a lease and the upload fails | Both the prior kind and file are preserved. Success switches both together. |
 
 ## Review and correction
 
@@ -51,14 +53,21 @@ These scenarios describe expected behavior for a future build. The locations, na
 | <a name="scenario-previous-reason"></a>An admin opens a corrected application | Show the old rejection reason and current documents. An earlier form snapshot or old blurry image is unnecessary. |
 | <a name="scenario-double-submit"></a>Submit is double-clicked, or an approval request is retried | No duplicate case, review decision, or business is created as a result of the retry. |
 
+### Transferred business correction: both outcomes
+
+Start with a Lalitpur personal approval and a Lalitpur business rejection. Resubmit the same business with a Kathmandu address. Use separate copies of that starting case to verify each outcome:
+
+1. **Keep approval.** Kathmandu leaves Personal KYC unchanged and approves the business. No second personal approval is recorded; exactly one business is created.
+2. **Reject prior approval.** A blank reason fails without changing either section. A reasoned rejection appends a Kathmandu personal decision, releases the citizenship reservation, and locks the corrected business without losing its documents. Only Personal KYC is editable. Personal resubmission returns to Kathmandu; its approval makes the business eligible again without another business submission. The business must still be approved before onboarding completes.
+3. **Audit and concurrency.** Both paths preserve every earlier decision, reason, reviewer, municipality and time. Race business approval against rejection of the prior personal approval: only one succeeds, and a stale screen cannot act on the other outcome.
+
 ## Queue and document access
 
 | Scenario | Expected result |
 |---|---|
-| <a name="scenario-two-businesses"></a>Maya has two eligible retail businesses in Kathmandu | One person row expands to both businesses. Approving Maya Retail leaves Maya Stationery pending. |
-| <a name="scenario-restricted-municipalities"></a>Maya has cases in Kathmandu and Lalitpur | Each municipality sees only its own cases and eligible business documents. |
-| <a name="scenario-reused-evidence"></a>A new municipality reviews a business using a previously approved identity | Show the personal approval status. A request for the original citizenship photos is denied for that business review. |
+| The same case moves from Lalitpur to Kathmandu on resubmission | Kathmandu can now read both sections and current files. Lalitpur cannot keep using an old case or document link to access the transferred review. |
+| Receiving reviewer inspects the earlier personal approval | The complete personal form, citizenship files, personal photo, current business form and files, and decisions with reasons from both sections are available. |
 | <a name="scenario-same-screen"></a>Personal approval happens while the admin is looking at the two-panel review | The business can be reviewed on the same screen. Either the same or another authorized admin may decide it. |
 | <a name="scenario-card-compare"></a>The admin opens the citizenship front or back | The image and entered personal fields can be compared side by side. |
-| <a name="scenario-queue-reorder"></a>Maya has eligible applications waiting since Monday and Thursday. Hari has one waiting since Tuesday. | Maya appears first. If her Monday application is settled, Hari then appears before Maya’s remaining Thursday application. |
+| Hari’s personal section has been ready since Tuesday; Maya’s business became ready on Thursday after personal approval | Hari appears first. Waiting business time before personal approval does not count as actionable queue time. |
 | <a name="scenario-empty-queue"></a>The admin completes the last outstanding review for a person | The person leaves the pending queue. Saved decisions remain available within the appropriate scope. |

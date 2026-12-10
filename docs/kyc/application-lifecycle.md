@@ -10,22 +10,21 @@
 | `WaitingForPersonalApproval` | — | Yes | No | No |
 | `PendingReview` | Yes | Yes | No | Yes, in the assigned municipality |
 | `Rejected` | Yes | Yes | Yes, for that application | After the applicant resubmits |
-| `Approved` | Yes | Yes | The v1 correction flow ends | The decision is final for that review |
+| `Approved` | Yes | Yes | Read-only to the applicant | On a transferred business correction only, the new municipality may reject the existing personal approval with a reason |
 
-An admin opening or closing a page does not change the status or claim the application. The case groups applications for a workflow. Each application has its own status. A pending business can therefore coexist with an approved identity.
+An admin opening or closing a page does not change the status or claim the application. The case groups applications for a workflow. Each application has its own status. An initial business cannot be approved unless personal approval is current.
 
 ## First onboarding
 
 | Action | Personal KYC | Business KYC | Case and routing |
 |---|---|---|---|
-| Save the first draft or complete the first upload | Create or reuse the owner’s personal application | Create the owner’s business draft for business onboarding | Create the draft case. A Collector’s business link is empty. |
+| Save the first draft or complete the first upload | Create or reuse the owner’s personal application | Create or reuse the initial business draft | Reuse the same owner’s onboarding case. |
 | <a name="rule-save-again"></a>Save again | Update the same editable record | Update the same editable record if applicable | Reuse the case and already uploaded files |
-| Discard an unsubmitted shop draft | Preserve the owner’s personal KYC | Discard this business draft | Remove its draft case without affecting another case. A submitted application cannot be deleted by the applicant. |
-| Collector submits | Enter `PendingReview` | None | Assign the home municipality and record submission time |
+| Discard an unsubmitted shop draft | Preserve the owner’s personal KYC | Discard this business draft | Remove its draft case without enabling a second business. A submitted application cannot be deleted by the applicant. |
 | <a name="rule-first-owner"></a>First-time business owner submits | Enter `PendingReview` | Enter `WaitingForPersonalApproval` | Submit both together under one case. Assign the business municipality. |
-| Admin approves personal KYC | Enter `Approved` | Any eligible waiting business becomes `PendingReview` | The Collector is finished. For an owner the business can be reviewed immediately. |
+| Admin approves personal KYC | Enter `Approved` | Any eligible waiting business becomes `PendingReview` | The business can now be reviewed; onboarding is not yet complete. |
 | Admin rejects personal KYC | Enter `Rejected` and release the citizenship number | Remain `WaitingForPersonalApproval` | Show the personal rejection reason. The applicant can correct only the rejected part. |
-| Admin approves business KYC | Remain approved | Enter `Approved` | Record the decision and create the actual business in one transaction |
+| Admin approves business KYC | Remain approved | Enter `Approved` | Record the decision and create the actual business in one transaction. Both sections are now approved; onboarding is complete. |
 | <a name="rule-business-reject"></a>Admin rejects business KYC | Remain approved | Enter `Rejected` | Record the reason. The actual business has yet to be created. |
 
 ## Correcting and resubmitting
@@ -44,17 +43,22 @@ flowchart TD
 
 1. Maya opens the same business application and reads the rejection reason. She replaces the registration certificate. The existing PAN certificate stays in place.
 2. <a name="rule-resubmit"></a>Saving this correction keeps the application out of the review queue. When Maya clicks **Resubmit**, the same `SubmitKyc` handler rechecks the business fields and files and returns it to `PendingReview`.
-3. <a name="rule-reroute"></a>PTS determines the municipality from the corrected business address. If it moved from Kathmandu to Lalitpur, the new review goes to Lalitpur. Kathmandu remains on the first decision. The personal approval still applies.
+3. <a name="rule-reroute"></a>PTS determines the municipality from the corrected business address. If it moved from Kathmandu to Lalitpur, the new review goes to Lalitpur. Kathmandu remains on the first decision. The personal approval carries over unless the receiving reviewer explicitly rejects it.
 4. Any authorized local admin in the currently assigned municipality can decide the new review. They see the earlier reason beside the current documents.
 5. The new decision appends a history entry. The application ID and case ID stay the same. Review history lets a reviewer read why the old file was rejected even after the applicant replaces it.
 
-<a name="rule-collector-correction"></a>For a rejected Collector identity, resubmit only the personal application and route it from the corrected home municipality. For a business owner correcting a rejected identity, route from the business address on that case. Changes to the personal home address do not redirect a business-owner case.
+## Reassessment after transfer
 
-## Additional businesses
+The receiving Local Admin can inspect the complete application, current files for both sections, and all previous decisions and reasons. There are two paths while the corrected business is pending:
 
-Before personal approval, the user must wait to **submit** another business. This is a submission rule. The Q&A did not set a maximum number of unfinished drafts. Once personal KYC is approved, a second business submission references it and enters `PendingReview` directly. Each new business has its own case and its own address. The user’s fixed business role continues to apply.
+| Action | Personal KYC | Business KYC |
+|---|---|---|
+| Leave the earlier personal approval in place | Remains approved; no duplicate history entry | Reviewer can decide the corrected business immediately |
+| Reject the existing personal approval with a reason | Becomes rejected; append the decision without replacing the earlier approval | Atomically return to `WaitingForPersonalApproval`; preserve and lock the corrected business fields and files |
+| Owner corrects and resubmits only Personal KYC | Returns to `PendingReview` in the current business municipality; recheck citizenship availability | Still waiting; no business resubmission required |
+| Receiving municipality approves the corrected identity | Becomes approved; append the new approval | Returns to `PendingReview` for a business decision |
 
-An approved shop remains available while a second shop waits or is rejected. Two registered retail businesses can have different outcomes. Creating additional storefronts under one shared PAN was deferred.
+A personal home-address correction never changes the reviewing municipality. Additional businesses and post-completion revocation are outside this release.
 
 ## History and retries
 

@@ -16,7 +16,7 @@ The applicant can save a partial form. Submit requires all the following fields 
 | Citizenship card, back | One JPG/JPEG or PNG, in its own slot |
 | Personal photo | One JPG/JPEG or PNG |
 
-For a Collector, this is the whole form. For a business owner, one onboarding flow also collects the fields for their business type. On a subsequent business, show that their Personal KYC is approved and collect the new business details.
+These fields apply to each eligible business owner. Initial submission also requires the complete business section and its evidence.
 
 ## Business form
 
@@ -25,21 +25,21 @@ For a Collector, this is the whole form. For a business owner, one onboarding fl
 | <a name="rule-retail"></a>Retail | Business name, business address, PAN number, registration number | PAN certificate and business registration certificate |
 | <a name="rule-wholesale"></a>Wholesale | Business name, business address, PAN number, registration number | PAN certificate and business registration certificate |
 | <a name="rule-factory"></a>Factory | Business name, business address, PAN number, registration number, factory type as free text | PAN certificate and business registration certificate |
-| <a name="rule-farm"></a>Farm | Farm name, farm address, farm type as free text | Land ownership document |
+| <a name="rule-farm"></a>Farm | Farm name, farm address, farm type as free text | Exactly one Proof of Land Use (see below) |
 
 Retail and Wholesale have distinct requirements in code even though their current fields match. A business address must identify the municipality so PTS can route the case. The existing location model supports municipality, ward, and address line. The personal form’s required and optional address fields were explicitly agreed. Applying the same address controls to businesses is the proposed implementation.
 
-The factory requirements are satisfied by the PAN and registration certificates. The farm requirement is satisfied by the land ownership document. Farmer ID and an industry license appeared in earlier notes and were omitted from the final v1 requirements.
+The factory requirements are satisfied by the PAN and registration certificates. For a Farmer, show one **Proof of Land Use** field. Select **Land Ownership Document** or **Land Lease Agreement** and attach one file of that kind. A draft may have no proof. Submission fails if neither proof is supplied or if both are supplied. Show the kind to the reviewer. When switching kinds, update the kind and file together only after a successful upload.
 
 ## Which file goes in which slot?
 
 | Slot and source | Applicant uploads | Maximum size |
 |---|---|---|
 | Citizenship front, citizenship back, personal photo | One image per slot, JPG/JPEG or PNG | 5 MB per image |
-| One-page business certificate or farm land document | One JPG/JPEG or PNG per document | 5 MB per image |
+| One-page business certificate or Proof of Land Use | One JPG/JPEG or PNG per document | 5 MB per image |
 | Multi-page business certificate or farm land document | The applicant combines the pages of that document, in order, into one PDF | 15 MB for the whole PDF |
 
-The two sides of the citizenship card always use the two image slots. A three-page land document uses one PDF in the land ownership slot. A one-page PAN certificate and a three-page registration certificate remain two different uploads. <a name="rule-limits"></a>The limit applies separately to each file. Files at the limit are allowed. Use the same byte threshold and unit label in UI and API.
+The two sides of the citizenship card always use the two image slots. A three-page lease or ownership document uses one PDF in the Proof of Land Use slot. A one-page PAN certificate and a three-page registration certificate remain two different uploads. <a name="rule-limits"></a>The limit applies separately to each file. Files at the limit are allowed. Use the same byte threshold and unit label in UI and API.
 
 ## Saving and changing files
 
@@ -57,7 +57,7 @@ Keep format and size validation in one upload policy keyed by document slot. <a 
 |---|---|
 | Draft | Both accounts may keep drafts. Check the number when each submits. |
 | Pending review | The number is reserved. The second submission fails and its draft remains editable. |
-| Approved | The number remains reserved. The approved owner reuses their identity for subsequent businesses. |
+| Approved | The number remains reserved. It is not released by a business rejection or transfer. |
 | Rejected | The number is released at rejection. On resubmission, check availability again. |
 
 If two accounts submit the same number concurrently, only one can reserve it. Validate the resubmitting account against other owners so it never conflicts with its own personal application. The citizenship rule applies to the person. The PAN policy has a separate unresolved case for businesses sharing a PAN.
