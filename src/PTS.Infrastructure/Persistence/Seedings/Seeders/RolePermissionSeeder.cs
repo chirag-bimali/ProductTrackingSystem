@@ -12,7 +12,10 @@ public sealed class RolePermissionSeeder(AppDbContext db) : ISeeder
 
     private static readonly string[] farmerPermissions = [Permissions.Farmer.Access];
 
-    private static readonly string[] localAdminPermissions = [Permissions.LocalAdmin.Access];
+    private static readonly string[] localAdminPermissions =
+    [
+        Permissions.LocalAdmin.Access,
+    ];
 
     public async Task SeedAsync(CancellationToken ct = default)
     {
@@ -43,7 +46,7 @@ public sealed class RolePermissionSeeder(AppDbContext db) : ISeeder
             {
                 if (
                     permission.Name == Permissions.Farmer.Access
-                    || permission.Name == Permissions.LocalAdmin.Access
+                    || localAdminPermissions.Contains(permission.Name)
                 )
                     continue;
 

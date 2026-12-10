@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using PTS.Domain.Entities.Materials;
 using PTS.Domain.Entities;
 using PTS.Domain.Entities.Identities;
+using PTS.Domain.Entities.Kyc;
 
 namespace PTS.Infrastructure.Persistence;
 
@@ -13,6 +14,10 @@ public class AppDbContext(
     public DbSet<Product> Products => Set<Product>();
     public DbSet<Role> Roles => Set<Role>();
     public DbSet<User> Users => Set<User>();
+    public DbSet<PersonalKycApplication> PersonalKycApplications => Set<PersonalKycApplication>();
+    public DbSet<KycCase> KycCases => Set<KycCase>();
+    public DbSet<KycDocument> KycDocuments => Set<KycDocument>();
+    public DbSet<KycReviewHistory> KycReviewHistory => Set<KycReviewHistory>();
     public DbSet<LocalAdmin> LocalAdmins => Set<LocalAdmin>();
     public DbSet<Factory> Factories => Set<Factory>();
     public DbSet<Location> Locations => Set<Location>();
@@ -26,7 +31,6 @@ public class AppDbContext(
     public DbSet<MaterialCategory> MaterialCategories => Set<MaterialCategory>();
     public DbSet<Material> Materials => Set<Material>();
     public DbSet<MaterialUnit> MaterialUnits => Set<MaterialUnit>();
-
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

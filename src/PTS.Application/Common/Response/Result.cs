@@ -1,4 +1,6 @@
 // src/PTS.Application/Common/Response/Result.cs
+using System.Diagnostics.CodeAnalysis;
+
 namespace PTS.Application.Common.Response;
 
 public abstract record Result<T>
@@ -10,6 +12,23 @@ public abstract record Result<T>
     public sealed record Err(Error Error) : Result<T>;
 
     public bool IsSuccess => this is Ok;
+
+    public bool TryGetValue(
+        [MaybeNullWhen(false)] out T value,
+        [NotNullWhen(false)] out Error? error
+    )
+    {
+        if (this is Ok ok)
+        {
+            value = ok.Value;
+            error = null;
+            return true;
+        }
+
+        value = default;
+        error = this is Err err ? err.Error : throw new InvalidOperationException();
+        return false;
+    }
 
     public TR Match<TR>(Func<T, TR> ok, Func<Err, TR> err) =>
         this switch

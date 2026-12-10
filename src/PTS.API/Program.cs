@@ -20,6 +20,12 @@ using PTS.Infrastructure.Persistence.Seed;
 using PTS.Infrastructure.Persistence.Seedings;
 
 var builder = WebApplication.CreateBuilder(args);
+// Keep the folder map in one place, with appsettings and environment overrides taking priority.
+builder.Configuration.Sources.Insert(0, new Microsoft.Extensions.Configuration.Json.JsonConfigurationSource
+{
+    FileProvider = builder.Environment.ContentRootFileProvider,
+    Path = "filestorage.json"
+});
 
 // Add services to the container.
 // Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi

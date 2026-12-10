@@ -12,7 +12,7 @@ internal sealed class AuthenticationCommandDecorator<TCommand, TResponse>(
 {
     public Task<Result<TResponse>> Handle(TCommand command, CancellationToken ct)
     {
-        if (authentication.IsAuthorized())
+        if (authentication.IsAuthenticated())
             return inner.Handle(command, ct);
 
         return Task.FromResult<Result<TResponse>>(

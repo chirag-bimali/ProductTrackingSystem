@@ -1,0 +1,9 @@
+{
+  "FileStorage": {
+    "PrivateRoot": "",
+    "Folders": {
+      "Kyc": "kyc-documents",
+      "Invoice": "invoices"
+    }
+  }
+}

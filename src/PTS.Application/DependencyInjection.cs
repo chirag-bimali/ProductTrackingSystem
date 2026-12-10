@@ -5,7 +5,9 @@ using PTS.Application.Abstractions.Behaviours.Commands;
 using PTS.Application.Abstractions.Behaviours.Common;
 using PTS.Application.Abstractions.Behaviours.Queries;
 using PTS.Application.Abstractions.Messaging;
+using PTS.Application.Abstractions.Security;
 using PTS.Application.Common.Messaging;
+using PTS.Application.Common.Security;
 
 namespace PTS.Application;
 
@@ -43,6 +45,7 @@ public static class DependencyInjection
         services.AddValidatorsFromAssembly(assembly);
 
         services.AddScoped<IDispatcher, Dispatcher>();
+        services.AddScoped<IAuthenticatedCurrentUser, AuthenticatedCurrentUser>();
 
         services.AddScoped(typeof(RequestValidation<,>));
         services.AddScoped(typeof(RequestAuthorization<,>));

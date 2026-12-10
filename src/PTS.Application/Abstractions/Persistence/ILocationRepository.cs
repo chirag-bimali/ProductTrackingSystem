@@ -14,4 +14,6 @@ public interface ILocationRepository
     );
 
     Task<List<Ward>> GetAllWardsByMunicipalityIdAsync(int municipalityId, CancellationToken ct);
+    Task<Ward?> GetWardWithParentsAsync(int wardId, CancellationToken ct);
+    Task<bool> DistrictExistsAsync(int districtId, CancellationToken ct);
 }

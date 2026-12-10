@@ -16,6 +16,7 @@ public class RegisterCommandValidator : AbstractValidator<RegisterCommand>
         "Farmer",
         "FactoryAdmin",
         "SystemAdmin",
+        "Collector",
     ];
 
     public RegisterCommandValidator(
@@ -51,7 +52,6 @@ public class RegisterCommandValidator : AbstractValidator<RegisterCommand>
             .MustAsync(async (e, ct) => !await users.EmailExistsAsync(e, ct))
             .WithMessage(userLocalizer["EmailAlreadyRegistered"]);
 
-
         // BCrypt only reads the first 72 bytes, so we cap the length there
         RuleFor(x => x.Password)
             .NotEmpty()
@@ -66,10 +66,6 @@ public class RegisterCommandValidator : AbstractValidator<RegisterCommand>
             .WithMessage(userLocalizer["PasswordLowercaseRequired"])
             .Matches("[0-9]")
             .WithMessage(userLocalizer["PasswordDigitRequired"]);
-
-
-
-
 
         RuleFor(x => x.Role)
             .NotEmpty()
