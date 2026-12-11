@@ -36,7 +36,7 @@ public sealed class KycDocumentFilePolicyTests
         var image = CreateJpegOfSize(size);
         foreach (var slot in new[] { KycDocumentType.CitizenshipFront, KycDocumentType.CitizenshipBack, KycDocumentType.PersonalPhoto })
         {
-            Assert.Equal(expectedError, KycDocumentFilePolicy.ValidateFileSize(slot, image)?.Code);
+            Assert.Equal(expectedError, KycDocumentFilePolicy.ValidateFileSize(slot, "image.jpg", image.Length)?.Code);
         }
     }
 

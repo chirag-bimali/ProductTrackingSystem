@@ -28,22 +28,42 @@ public sealed class KycDocumentWriter(
         var caseId = command.CaseId;
         if (caseId is null)
         {
-            var draft = await drafts.CreateCollectorDraftAsync(
-                ownerId,
-                new SaveKycDraftCommand(),
-                ct
-            );
+            var draft = await drafts.CreateOwnerDraftAsync(ownerId, new SaveKycDraftCommand(), ct);
             if (!draft.TryGetValue(out var saved, out var error))
                 return error;
             caseId = saved.CaseId;
         }
         // Serialize slot updates and keep the application editable until the new reference commits.
-        var editable = await db.LockEditableApplicationAsync(ownerId, caseId.Value, ct);
+        var editable = await db.LockOwnedApplicationAsync(ownerId, caseId.Value, ct);
         if (!editable.TryGetValue(out var personal, out var editError))
             return editError;
 
+        var business = await db
+            .KycCases.Where(c => c.Id == caseId)
+            .Select(c => c.Business!)
+            .SingleAsync(ct);
+        if (!BusinessKycRequirements.Allows(business.Kind, command.Slot))
+            return Error.Validation(
+                "kyc.invalid_slot",
+                "This document does not belong to the owner's business type."
+            );
+        var status =
+            command.Slot <= KycDocumentType.PersonalPhoto ? personal.Status : business.Status;
+        if (status is not (KycApplicationStatus.Draft or KycApplicationStatus.Rejected))
+            return KycApplicationLock.NotEditable;
+
+        var isLand = command.Slot is KycDocumentType.LandLease or KycDocumentType.LandOwnership;
         var document = await db.KycDocuments.SingleOrDefaultAsync(
-            d => d.PersonalKycApplicationId == personal.Id && d.DocumentType == command.Slot,
+            d =>
+                d.PersonalKycApplicationId == personal.Id
+                && (
+                    d.DocumentType == command.Slot
+                    || isLand
+                        && (
+                            d.DocumentType == KycDocumentType.LandOwnership
+                            || d.DocumentType == KycDocumentType.LandLease
+                        )
+                ),
             ct
         );
         // The first-upload route fills an empty slot. A late retry must not replace it.
@@ -63,11 +83,15 @@ public sealed class KycDocumentWriter(
 
         if (document is null)
         {
-            document = new KycDocument(personal.Id, command.Slot, reference);
+            var businessId =
+                command.Slot > KycDocumentType.PersonalPhoto ? (Guid?)business.Id : null;
+            document = new KycDocument(personal.Id, command.Slot, reference, businessId);
             db.KycDocuments.Add(document);
         }
         else
         {
+            if (isLand)
+                document.ChangeLandProof(command.Slot);
             document.ReplaceFile(reference);
         }
 
@@ -107,18 +131,27 @@ public sealed class KycDocumentWriter(
     )
     {
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
-        var editable = await db.LockEditableApplicationAsync(ownerId, caseId, ct);
+        var editable = await db.LockOwnedApplicationAsync(ownerId, caseId, ct);
         if (!editable.TryGetValue(out var personal, out var error))
             return error;
 
-        var removed = await db
-            .KycDocuments.Where(d =>
-                d.PersonalKycApplicationId == personal.Id && d.Id == documentId
-            )
-            .ExecuteDeleteAsync(ct);
-        if (removed == 0)
+        var document = await db.KycDocuments.SingleOrDefaultAsync(
+            d => d.PersonalKycApplicationId == personal.Id && d.Id == documentId,
+            ct
+        );
+        if (document == null)
             return Error.NotFound("kyc.document_not_found", "The KYC document was not found.");
-
+        var status =
+            document.DocumentType <= KycDocumentType.PersonalPhoto
+                ? personal.Status
+                : await db
+                    .KycCases.Where(c => c.Id == caseId)
+                    .Select(c => c.Business!.Status)
+                    .SingleAsync(ct);
+        if (status is not (KycApplicationStatus.Draft or KycApplicationStatus.Rejected))
+            return KycApplicationLock.NotEditable;
+        db.KycDocuments.Remove(document);
+        await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
         return Unit.Value;
     }

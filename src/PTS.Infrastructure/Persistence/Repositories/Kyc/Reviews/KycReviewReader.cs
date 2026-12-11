@@ -11,20 +11,42 @@ public sealed class KycReviewReader(AppDbContext db) : IKycReviewReader
 {
     private sealed class EligibleCase
     {
+        public required BusinessKycApplication Business { get; init; }
         public Guid CaseId { get; init; }
         public required PersonalKycApplication Personal { get; init; }
     }
 
-    private IQueryable<EligibleCase> EligibleCases(Guid reviewerId) =>
+    private IQueryable<EligibleCase> AssignedCases(Guid reviewerId) =>
         from reviewer in db.LocalAdmins.AsNoTracking()
         join kycCase in db.KycCases on reviewer.MunicipalityId equals kycCase.ReviewMunicipalityId
         join personal in db.PersonalKycApplications
             on kycCase.PersonalKycApplicationId equals personal.Id
         where
-            reviewer.UserId == reviewerId
-            && kycCase.BusinessKycApplicationId == null
-            && personal.Status == KycApplicationStatus.PendingReview
-        select new EligibleCase { CaseId = kycCase.Id, Personal = personal };
+            reviewer.UserId == reviewerId && kycCase.Business != null && kycCase.SubmittedAt != null
+        select new EligibleCase
+        {
+            CaseId = kycCase.Id,
+            Personal = personal,
+            Business = kycCase.Business!,
+        };
+
+    private IQueryable<EligibleCase> EligibleCases(Guid reviewerId) =>
+        AssignedCases(reviewerId)
+            .Where(row =>
+                row.Personal.Status == KycApplicationStatus.PendingReview
+                || row.Business.Status == KycApplicationStatus.PendingReview
+            );
+
+    public Task<bool> IsAssignedToApplicationAsync(
+        Guid reviewerId,
+        Guid applicationId,
+        CancellationToken ct
+    ) =>
+        AssignedCases(reviewerId)
+            .AnyAsync(
+                row => row.Personal.Id == applicationId || row.Business.Id == applicationId,
+                ct
+            );
 
     public Task<string?> GetReviewDocumentKeyAsync(
         Guid reviewerId,
@@ -32,7 +54,7 @@ public sealed class KycReviewReader(AppDbContext db) : IKycReviewReader
         CancellationToken ct
     ) =>
         (
-            from row in EligibleCases(reviewerId)
+            from row in AssignedCases(reviewerId)
             join document in db.KycDocuments
                 on row.Personal.Id equals document.PersonalKycApplicationId
             where document.Id == documentId
@@ -41,14 +63,20 @@ public sealed class KycReviewReader(AppDbContext db) : IKycReviewReader
 
     public Task<List<ReviewQueueItem>> GetQueueAsync(Guid reviewerId, CancellationToken ct) =>
         EligibleCases(reviewerId)
-            .OrderBy(row => row.Personal.ReadyForReviewAt)
+            .OrderBy(row =>
+                row.Personal.Status == KycApplicationStatus.PendingReview
+                    ? row.Personal.ReadyForReviewAt
+                    : row.Business.ReadyForReviewAt
+            )
             .ThenBy(row => row.Personal.UserId)
             .Select(row => new ReviewQueueItem(
                 row.Personal.UserId,
                 row.Personal.LegalName,
                 1,
-                "Personal",
-                row.Personal.ReadyForReviewAt
+                row.Personal.Status == KycApplicationStatus.PendingReview ? "Personal" : "Business",
+                row.Personal.Status == KycApplicationStatus.PendingReview
+                    ? row.Personal.ReadyForReviewAt
+                    : row.Business.ReadyForReviewAt
             ))
             .ToListAsync(ct);
 
@@ -57,7 +85,7 @@ public sealed class KycReviewReader(AppDbContext db) : IKycReviewReader
         Guid applicantId,
         CancellationToken ct
     ) =>
-        EligibleCases(reviewerId)
+        AssignedCases(reviewerId)
             .Where(row => row.Personal.UserId == applicantId)
             .Select(row => new ApplicantReview(
                 row.Personal.UserId,
@@ -71,8 +99,10 @@ public sealed class KycReviewReader(AppDbContext db) : IKycReviewReader
                 row.Personal.ResidentialMunicipalityId,
                 row.Personal.ResidentialWardId,
                 row.Personal.ResidentialAddressLine,
-                true,
-                true,
+                row.Personal.Status == KycApplicationStatus.PendingReview,
+                row.Personal.Status == KycApplicationStatus.PendingReview
+                    || row.Business.TransferredForReview
+                        && row.Business.Status == KycApplicationStatus.PendingReview,
                 db.KycDocuments.Where(d => d.PersonalKycApplicationId == row.Personal.Id)
                     .OrderBy(d => d.DocumentType)
                     .Select(d => new KycDocumentMetadata(
@@ -81,13 +111,27 @@ public sealed class KycReviewReader(AppDbContext db) : IKycReviewReader
                         d.UploadedAt
                     ))
                     .ToList(),
-                db.KycReviewHistory
-                    .Where(review => review.PersonalKycApplicationId == row.Personal.Id
-                        && review.Decision == KycReviewDecision.Rejected)
+                db.KycReviewHistory.Where(review =>
+                        review.PersonalKycApplicationId == row.Personal.Id
+                        && review.Decision == KycReviewDecision.Rejected
+                    )
                     .OrderByDescending(review => review.ReviewedAt)
                     .ThenByDescending(review => review.Id)
                     .Select(review => review.Reason)
-                    .FirstOrDefault()
+                    .FirstOrDefault(),
+                BusinessDetails.From(row.Business),
+                db.KycReviewHistory.Where(h => h.PersonalKycApplicationId == row.Personal.Id)
+                    .OrderBy(h => h.ReviewedAt)
+                    .ThenBy(h => h.Id)
+                    .Select(h => new ReviewEntry(
+                        h.BusinessKycApplicationId == null ? "Personal" : "Business",
+                        h.Decision.ToString(),
+                        h.Reason,
+                        h.ReviewedByUserId,
+                        h.ReviewMunicipalityId,
+                        h.ReviewedAt
+                    ))
+                    .ToList()
             ))
             .SingleOrDefaultAsync(ct);
 }

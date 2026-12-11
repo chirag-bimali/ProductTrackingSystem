@@ -15,6 +15,8 @@ public class RegisterCommandValidator : AbstractValidator<RegisterCommand>
     [
         "Farmer",
         "FactoryAdmin",
+        "Retailer",
+        "Wholesaler",
         "SystemAdmin",
         "Collector",
     ];

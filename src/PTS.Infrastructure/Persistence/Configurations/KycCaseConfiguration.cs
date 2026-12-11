@@ -21,11 +21,8 @@ public class KycCaseConfiguration : IEntityTypeConfiguration<KycCase>
             .HasForeignKey(kycCase => kycCase.ReviewMunicipalityId)
             .OnDelete(DeleteBehavior.Restrict);
 
-        builder.HasIndex(kycCase => kycCase.PersonalKycApplicationId)
-            .IsUnique()
-            .HasFilter("\"BusinessKycApplicationId\" IS NULL");
-
-        builder.ToTable(table => table.HasCheckConstraint(
-            "CK_KycCases_PersonalOnly", "\"BusinessKycApplicationId\" IS NULL"));
+        builder.HasIndex(c => c.PersonalKycApplicationId).IsUnique();
+        builder.HasOne(c => c.Business).WithOne().HasForeignKey<KycCase>(c => c.BusinessKycApplicationId)
+            .OnDelete(DeleteBehavior.Restrict);
     }
 }

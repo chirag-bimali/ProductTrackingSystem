@@ -1,3 +1,4 @@
+using PTS.Domain.Entities.Identities;
 using System.IdentityModel.Tokens.Jwt;
 using System.Net;
 using System.Net.Http.Headers;
@@ -28,14 +29,14 @@ public sealed class KycDraftIdentityTests
     [InlineData("not-a-guid", Email, "Collector", HttpStatusCode.Unauthorized)]
     [InlineData(OwnerId, null, "Collector", HttpStatusCode.Unauthorized)]
     [InlineData(OwnerId, " ", "Collector", HttpStatusCode.Unauthorized)]
-    [InlineData(OwnerId, Email, "Farmer", HttpStatusCode.Forbidden)]
-    [InlineData(OwnerId, Email, "Collector", HttpStatusCode.OK)]
+    [InlineData(OwnerId, Email, "Farmer", HttpStatusCode.OK)]
+    [InlineData(OwnerId, Email, "Collector", HttpStatusCode.Forbidden)]
     public async Task SaveDraft_checks_identity_before_saving(
         string? subject, string? email, string? role, HttpStatusCode expected)
     {
         var key = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
         var repository = new RecordingRepository();
-        using var factory = CreateFactory(key, repository);
+        using var factory = CreateFactory(key, repository, role);
         using var client = factory.CreateClient();
         if (role is not null)
         {
@@ -61,10 +62,7 @@ public sealed class KycDraftIdentityTests
         using var response = await client.PostAsJsonAsync("/api/kyc/drafts", new SaveKycDraftCommand());
 
         Assert.Equal(expected, response.StatusCode);
-        if (expected == HttpStatusCode.OK)
-            Assert.Equal(Guid.Parse(OwnerId), repository.OwnerId);
-        else
-            Assert.Null(repository.OwnerId);
+        Assert.Equal(expected == HttpStatusCode.OK ? Guid.Parse(OwnerId) : (Guid?)null, repository.OwnerId);
     }
 
     [Fact]
@@ -81,7 +79,7 @@ public sealed class KycDraftIdentityTests
         Assert.Contains("Validation.Failed", await response.Content.ReadAsStringAsync());
     }
 
-    private static WebApplicationFactory<Program> CreateFactory(string key, RecordingRepository repository) =>
+    private static WebApplicationFactory<Program> CreateFactory(string key, RecordingRepository repository, string? role = null) =>
         new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
         {
             builder.UseEnvironment("Testing");
@@ -89,24 +87,41 @@ public sealed class KycDraftIdentityTests
             builder.UseSetting("Jwt:SigningKey", key);
             builder.UseSetting("Jwt:Issuer", "test-issuer");
             builder.UseSetting("Jwt:Audience", "test-audience");
-            builder.ConfigureServices(services => services.AddSingleton<IKycDraftRepository>(repository));
+            builder.ConfigureServices(services => {
+                services.AddSingleton<IKycDraftRepository>(repository);
+                services.AddSingleton<IUserRoleRepository>(new Roles(role));
+            });
         });
+
+    private sealed class Roles(string? role) : IUserRoleRepository
+    {
+        public Task<List<string>> GetRoleNamesAsync(Guid id, CancellationToken ct) =>
+            Task.FromResult(role == null ? new List<string>() : new List<string> { role });
+        public Task<UserRole?> GetByIdAsync(Guid id,CancellationToken ct) => throw new NotSupportedException();
+        public Task<List<UserRole>> GetAllAsync(CancellationToken ct) => throw new NotSupportedException();
+        public Task<List<UserRole>> GetAllAsync(int page,int size,CancellationToken ct) => throw new NotSupportedException();
+        public Task AddAsync(UserRole e,CancellationToken ct) => throw new NotSupportedException();
+        public Task AddRangeAsync(IEnumerable<UserRole> e,CancellationToken ct) => throw new NotSupportedException();
+        public void Remove(UserRole e) => throw new NotSupportedException();
+    }
 
     private sealed class RecordingRepository : IKycDraftRepository
     {
         public Task<string?> GetOwnedDocumentKeyAsync(Guid ownerId, Guid documentId, CancellationToken ct) =>
             throw new InvalidOperationException("Saving a draft must not open a document.");
 
+        public Task<Result<PTS.Application.Abstractions.Messaging.Unit>> DiscardAsync(Guid ownerId,Guid caseId,CancellationToken ct) => throw new NotSupportedException();
+
         public Guid? OwnerId { get; private set; }
 
-        public Task<MyKycDraft?> GetCollectorDraftAsync(Guid ownerId, CancellationToken ct) =>
+        public Task<MyKycDraft?> GetOwnerDraftAsync(Guid ownerId, CancellationToken ct) =>
             throw new InvalidOperationException("The first-save endpoint must not read a draft.");
 
-        public Task<Result<SavedKycDraft>> UpdateCollectorDraftAsync(
+        public Task<Result<SavedKycDraft>> UpdateOwnerDraftAsync(
             Guid ownerId, Guid caseId, SaveKycDraftCommand draft, CancellationToken ct) =>
             throw new InvalidOperationException("The first-save endpoint must not update an existing case.");
 
-        public Task<Result<SavedKycDraft>> CreateCollectorDraftAsync(
+        public Task<Result<SavedKycDraft>> CreateOwnerDraftAsync(
             Guid ownerId, SaveKycDraftCommand draft, CancellationToken ct)
         {
             OwnerId = ownerId;

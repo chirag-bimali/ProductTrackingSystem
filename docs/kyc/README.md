@@ -2,6 +2,10 @@
 
 **Design agreed on 10 December 2026.** A business owner saves one onboarding draft and submits Personal KYC and Business KYC together. The Local Admin for the **business municipality** decides each section separately, personal first. Only approval of both completes onboarding and allows the owner to operate the business.
 
+## Open the portal
+
+With the PTS API running, open **/kyc/** on the API host. Sign in with an existing owner or Local Admin account. The portal supports English and Nepali; drafts persist on the server across sessions. For local configuration, migrations and automated checks, see the [implementation guide](implementation.md#local-run-and-verification).
+
 ## Who participates?
 
 | Role | Onboarding |
@@ -36,4 +40,4 @@ Suppose Lalitpur rejects the farm paperwork. The Farmer corrects the document an
 
 Additional businesses under the same identity are a future feature. That future flow should review only the new business, not reopen the identity or previously approved businesses. The transfer rule above concerns a **correction to the same initial business**, not a new business.
 
-Shared PANs across locations, staff and additional owners, post-onboarding changes or revocation, decision notifications and physical file retention are not settled here. Factory integration with the existing factory record remains an implementation decision. Farm and factory classifications remain free text.
+Shared PANs across locations, staff and additional owners, post-onboarding changes or revocation, decision notifications and physical file retention are not settled here. See the [factory approval mapping](../adr/0001-link-approved-factory-business.md). Farm and factory classifications remain free text.

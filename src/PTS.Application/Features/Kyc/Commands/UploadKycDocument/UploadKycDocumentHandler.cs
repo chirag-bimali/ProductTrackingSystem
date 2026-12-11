@@ -15,9 +15,6 @@ public sealed class UploadKycDocumentHandler(
         CancellationToken ct
     )
     {
-        if (CollectorAccess.Check(currentUser) is { } denied)
-            return denied;
-
         if (
             KycDocumentFilePolicy.ValidateFile(command.Slot, command.FileName, command.Content) is
             { } invalid

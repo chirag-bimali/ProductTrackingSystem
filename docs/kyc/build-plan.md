@@ -4,7 +4,7 @@ Build one onboarding flow for **one owner and one initial business**. The owner 
 
 ## Delivery order
 
-Each phase links to its implementation checklist and an observable result. These are targets, not a record of completed work.
+Each phase links to its implementation checklist and an observable result. See the [verification instructions](implementation.md#local-run-and-verification) and the [release checks](build-plan/07-verify-onboarding.md) to exercise the implementation.
 
 | Phase | Deliverable | Exit check |
 |---|---|---|
@@ -18,7 +18,7 @@ Each phase links to its implementation checklist and an observable result. These
 
 ## Starting from the current implementation
 
-The existing [application authorization service](../../src/PTS.Application/Authorization/AuthorizationService.cs), draft and document handlers, and [personal approval path](implementation.md#trace-a-personal-kyc-approval) are starting points. Check their behavior against each phase before reusing them. In particular, the [applicant requirement mapping](../../src/PTS.Application/Features/Kyc/Policies/KycApplicantRequirements.cs) still classifies Collector as personal-only; it is not the target access policy.
+The [application authorization service](../../src/PTS.Application/Authorization/AuthorizationService.cs) reads current role assignments. The [applicant role mapping](../../src/PTS.Application/Features/Kyc/Policies/KycApplicantRequirements.cs) resolves exactly one owner role to its business type; it does not grant onboarding to Collectors. The [review writer](../../src/PTS.Infrastructure/Persistence/Repositories/Kyc/Reviews/KycReviewWriter.cs) serializes decisions on the two sections of the same case.
 
 Use the [domain model](domain-model.md) when extending persistence. Existing personal-only records are not completed business onboardings: preserve their data and history when changing the schema. Generate and verify any necessary EF Core migrations locally; leave new migration files out of Git.
 

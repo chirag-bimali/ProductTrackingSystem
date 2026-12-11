@@ -33,11 +33,10 @@ public class UserController(IDispatcher dispatcher) : ApiControllerBase
 
     [HttpGet("me")]
     public async Task<IActionResult> GetMe(
-        [FromServices] IQueryHandler<GetMeQuery, GetMeQueryResult> getMeQueryHandler,
         CancellationToken cancellationToken
     )
     {
-        var result = await getMeQueryHandler.Handle(new GetMeQuery(), cancellationToken);
+        var result = await dispatcher.DispatchQuery<GetMeQuery, GetMeQueryResult>(new GetMeQuery(), cancellationToken);
         return FromResult(result);
     }
 }

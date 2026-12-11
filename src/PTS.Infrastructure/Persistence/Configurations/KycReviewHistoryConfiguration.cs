@@ -10,6 +10,7 @@ public sealed class KycReviewHistoryConfiguration : IEntityTypeConfiguration<Kyc
 {
     public void Configure(EntityTypeBuilder<KycReviewHistory> builder)
     {
+        builder.HasOne<BusinessKycApplication>().WithMany().HasForeignKey(h => h.BusinessKycApplicationId).OnDelete(DeleteBehavior.Restrict);
         builder.HasKey(h => h.Id);
         builder.HasOne<PersonalKycApplication>().WithMany()
             .HasForeignKey(h => h.PersonalKycApplicationId).OnDelete(DeleteBehavior.Restrict);

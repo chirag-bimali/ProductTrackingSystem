@@ -1,0 +1,32 @@
+// The same keys label applicant fields, reviewer readouts and document slots.
+const labels = {
+  title:["Business onboarding","व्यवसाय दर्ता"], review:["Municipal review","स्थानीय तह समीक्षा"],
+  login:["Sign in","लगइन गर्नुहोस्"], logout:["Sign out","लगआउट"], email:["Email","इमेल"], password:["Password","पासवर्ड"],
+  personal:["Personal KYC","व्यक्तिगत केवाईसी"], business:["Business KYC","व्यावसायिक केवाईसी"],
+  legalName:["Legal name","कानुनी नाम"], dateOfBirth:["Date of birth","जन्म मिति"], citizenshipNumber:["Citizenship number","नागरिकता नम्बर"],
+  municipality:["Municipality","स्थानीय तह"], ward:["Ward","वडा"], addressLine:["Street or tole","सडक वा टोल"],
+  name:["Business name","व्यवसायको नाम"], classification:["Farm or factory type","खेती वा कारखानाको प्रकार"],
+  registrationNumber:["Registration number","दर्ता नम्बर"], panNumber:["PAN number","प्यान नम्बर"],
+  CitizenshipFront:["Citizenship card · front","नागरिकता · अगाडि"], CitizenshipBack:["Citizenship card · back","नागरिकता · पछाडि"],
+  PersonalPhoto:["Personal photo","व्यक्तिगत फोटो"], PanCertificate:["PAN certificate","प्यान प्रमाणपत्र"],
+  RegistrationCertificate:["Business registration certificate","व्यवसाय दर्ता प्रमाणपत्र"],
+  land:["Proof of Land Use","जग्गा प्रयोगको प्रमाण"], LandLease:["Land Lease Agreement","जग्गा भाडा सम्झौता"], LandOwnership:["Land Ownership Document","जग्गाधनी प्रमाणपत्र"],
+  save:["Save draft","मस्यौदा सुरक्षित गर्नुहोस्"], submit:["Submit application","आवेदन बुझाउनुहोस्"], resubmit:["Resubmit correction","सच्याएर पुनः बुझाउनुहोस्"],
+  discard:["Discard business draft","व्यवसायको मस्यौदा हटाउनुहोस्"], confirmDiscard:["Discard this unsubmitted business draft? Your personal record will be kept.","व्यवसायको मस्यौदा हटाउने हो? व्यक्तिगत विवरण रहन्छ।"],
+  Draft:["Draft","मस्यौदा"], PendingReview:["Awaiting review","समीक्षा बाँकी"], WaitingForPersonalApproval:["Waiting for personal approval","व्यक्तिगत स्वीकृतिको पर्खाइ"],
+  Rejected:["Correction required","सुधार आवश्यक"], Approved:["Approved","स्वीकृत"], saved:["Saved","सुरक्षित भयो"],
+  reason:["Reason for rejection","अस्वीकृतिको कारण"], approve:["Approve","स्वीकार गर्नुहोस्"], reject:["Reject","अस्वीकार गर्नुहोस्"],
+  rejectPrior:["Reject previous personal approval","पहिलेको व्यक्तिगत स्वीकृति अस्वीकार गर्नुहोस्"],
+  history:["Decision history","निर्णय इतिहास"], queue:["Review queue","समीक्षा सूची"], empty:["No applications awaiting review.","समीक्षाका लागि कुनै आवेदन छैन।"],
+  refresh:["Refresh","रिफ्रेस"], open:["View document","कागजात हेर्नुहोस्"], remove:["Remove file","फाइल हटाउनुहोस्"], replace:["Replace file","फाइल बदल्नुहोस्"],
+  add:["Attach file","फाइल राख्नुहोस्"], back:["Back to queue","सूचीमा फर्कनुहोस्"], choose:["Select…","छान्नुहोस्…"],
+  unavailable:["KYC onboarding is not available for this account.","यस खाताका लागि केवाईसी उपलब्ध छैन।"],
+  complete:["Onboarding complete","दर्ता पूरा भयो"], businessRecord:["View approved business","स्वीकृत व्यवसाय हेर्नुहोस्"],
+  transferred:["Transferred correction: check the existing personal approval before deciding the business.","स्थानान्तरित सुधार: व्यवसायको निर्णयअघि व्यक्तिगत स्वीकृति जाँच्नुहोस्।"],
+  reasonNeeded:["Enter a reason before rejecting.","अस्वीकार गर्नुअघि कारण लेख्नुहोस्।"],
+  reviewer:["Reviewer","समीक्षक"], Personal:["Personal","व्यक्तिगत"], Business:["Business","व्यवसाय"],
+  Farm:["Farm","फार्म"], Retail:["Retail","खुद्रा"], Wholesale:["Wholesale","थोक"], Factory:["Factory","कारखाना"],
+  noFile:["No file attached","फाइल छैन"], updated:["Application updated","आवेदन अद्यावधिक भयो"], ownerView:["My application","मेरो आवेदन"],
+  close:["Close preview","पूर्वावलोकन बन्द गर्नुहोस्"], reopen:["Reload application","आवेदन फेरि खोल्नुहोस्"]
+};
+export const t = (key,language) => labels[key]?.[language === "ne" ? 1 : 0] ?? key;

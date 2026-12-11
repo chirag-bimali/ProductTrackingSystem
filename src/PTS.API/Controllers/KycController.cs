@@ -3,10 +3,13 @@ using Microsoft.AspNetCore.Mvc;
 using PTS.Application.Abstractions.Messaging;
 using PTS.Application.Common.Response;
 using PTS.Application.Features.Kyc;
+using PTS.Application.Features.Kyc.Commands.DiscardKycDraft;
 using PTS.Application.Features.Kyc.Commands.RemoveKycDocument;
 using PTS.Application.Features.Kyc.Commands.SaveKycDraft;
 using PTS.Application.Features.Kyc.Commands.SubmitKyc;
 using PTS.Application.Features.Kyc.Commands.UploadKycDocument;
+using PTS.Application.Features.Kyc.Queries.GetKycLocations;
+using PTS.Application.Features.Kyc.Queries.GetMyBusiness;
 using PTS.Application.Features.Kyc.Queries.GetMyKyc;
 using PTS.Application.Features.Kyc.Queries.OpenKycDocument;
 using PTS.Domain.Entities.Kyc;
@@ -18,6 +21,12 @@ public sealed class KycController(IDispatcher dispatcher) : ApiControllerBase
 {
     public sealed record DocumentUpload(KycDocumentType Slot, IFormFile File);
 
+    [HttpDelete("cases/{caseId:guid}/draft")]
+    public async Task<IActionResult> Discard(Guid caseId, CancellationToken ct) =>
+        FromNoContent(
+            await dispatcher.DispatchCommand<DiscardKycDraftCommand, Unit>(new(caseId), ct)
+        );
+
     [HttpPost("cases/{caseId:guid}/submit")]
     public async Task<IActionResult> Submit(Guid caseId, CancellationToken ct)
     {
@@ -26,10 +35,15 @@ public sealed class KycController(IDispatcher dispatcher) : ApiControllerBase
     }
 
     [HttpDelete("cases/{caseId:guid}/documents/{documentId:guid}")]
-    public async Task<IActionResult> RemoveDocument(Guid caseId, Guid documentId, CancellationToken ct)
+    public async Task<IActionResult> RemoveDocument(
+        Guid caseId,
+        Guid documentId,
+        CancellationToken ct
+    )
     {
         var result = await dispatcher.DispatchCommand<RemoveKycDocumentCommand, Unit>(
-            new RemoveKycDocumentCommand(caseId, documentId), ct
+            new RemoveKycDocumentCommand(caseId, documentId),
+            ct
         );
         return FromNoContent(result);
     }
@@ -57,13 +71,13 @@ public sealed class KycController(IDispatcher dispatcher) : ApiControllerBase
         CancellationToken ct
     )
     {
-        if (upload.File.Length > KycDocumentFilePolicy.MaxImageBytes)
-            return ToError(
-                Error.Validation(
-                    "kyc.file_too_large",
-                    "The image exceeds the 5 MB per-image limit."
-                )
-            );
+        var sizeError = KycDocumentFilePolicy.ValidateFileSize(
+            upload.Slot,
+            upload.File.FileName,
+            upload.File.Length
+        );
+        if (sizeError != null)
+            return ToError(sizeError);
 
         using var buffer = new MemoryStream((int)upload.File.Length);
         await upload.File.CopyToAsync(buffer, ct);
@@ -79,6 +93,19 @@ public sealed class KycController(IDispatcher dispatcher) : ApiControllerBase
         >(command, ct);
         return FromResult(result);
     }
+
+    [HttpGet("business")]
+    public async Task<IActionResult> Business(CancellationToken ct) =>
+        FromResult(await dispatcher.DispatchQuery<GetMyBusinessQuery, ActiveBusiness>(new(), ct));
+
+    [HttpGet("locations")]
+    public async Task<IActionResult> Locations(CancellationToken ct) =>
+        FromResult(
+            await dispatcher.DispatchQuery<GetKycLocationsQuery, List<MunicipalityChoice>>(
+                new(),
+                ct
+            )
+        );
 
     [HttpGet("me")]
     public async Task<IActionResult> GetMyKyc(CancellationToken ct)

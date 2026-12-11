@@ -7,6 +7,6 @@ namespace PTS.Application.Abstractions.Persistence;
 
 public interface IKycReviewWriter
 {
-    Task<Result<Unit>> ApprovePersonalAsync(Guid reviewerId, ApproveKycCommand command, CancellationToken ct);
-    Task<Result<Unit>> RejectPersonalAsync(Guid reviewerId, RejectKycCommand command, CancellationToken ct);
+    Task<Result<Unit>> ApproveAsync(Guid reviewerId, ApproveKycCommand command, CancellationToken ct);
+    Task<Result<Unit>> RejectAsync(Guid reviewerId, RejectKycCommand command, CancellationToken ct);
 }

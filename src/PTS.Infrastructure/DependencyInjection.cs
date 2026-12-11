@@ -27,6 +27,8 @@ public static class DependencyInjection
         services.AddSeeders();
 
         services.AddScoped<IUnitOfWork, UnitOfWork>();
+        services.AddScoped<PTS.Application.Features.Kyc.Queries.GetMyBusiness.IApprovedBusinessReader, ApprovedBusinessReader>();
+        services.AddScoped<PTS.Application.Features.Kyc.Queries.GetKycLocations.IKycLocationReader, KycLocationReader>();
         services.AddScoped<IKycDraftRepository, KycDraftRepository>();
         services.AddScoped<IKycSubmissionRepository, KycSubmissionRepository>();
         services.AddScoped<IKycReviewReader, KycReviewReader>();
@@ -45,11 +47,10 @@ public static class DependencyInjection
 
         services.AddSingleton<IPasswordHasher, BcryptPasswordHasher>();
         services.AddSingleton<IJwtTokenService, JwtTokenService>();
-        services.AddScoped<IPermissionService, PermissionService>();
 
         // services.AddScoped<DbSeeder>();
 
-        services.AddScoped<IProductRepository, ProductRepository>();
+        // services.AddScoped<IProductRepository, ProductRepository>();
 
         return services;
     }

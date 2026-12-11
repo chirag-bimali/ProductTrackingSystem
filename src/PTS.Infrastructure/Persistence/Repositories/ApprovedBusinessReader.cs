@@ -1,0 +1,26 @@
+using Microsoft.EntityFrameworkCore;
+using PTS.Application.Features.Kyc.Queries.GetMyBusiness;
+using PTS.Domain.Entities.Kyc;
+
+namespace PTS.Infrastructure.Persistence.Repositories;
+
+public sealed class ApprovedBusinessReader(AppDbContext db) : IApprovedBusinessReader
+{
+    public Task<ActiveBusiness?> FindAsync(Guid ownerId, CancellationToken ct) =>
+        (
+            from b in db.ApprovedBusinesses
+            join c in db.KycCases on b.ApplicationId equals c.BusinessKycApplicationId
+            join p in db.PersonalKycApplications on c.PersonalKycApplicationId equals p.Id
+            where
+                b.OwnerId == ownerId
+                && p.UserId == ownerId
+                && p.Status == KycApplicationStatus.Approved
+                && c.Business!.Status == KycApplicationStatus.Approved
+            select new ActiveBusiness(
+                b.Id,
+                c.Business!.Name!,
+                c.Business.Kind.ToString(),
+                b.FactoryId
+            )
+        ).SingleOrDefaultAsync(ct);
+}

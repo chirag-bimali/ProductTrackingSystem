@@ -6,6 +6,8 @@ using PTS.Application.Abstractions.Behaviours.Common;
 using PTS.Application.Abstractions.Behaviours.Queries;
 using PTS.Application.Abstractions.Messaging;
 using PTS.Application.Abstractions.Security;
+using PTS.Application.Authorization;
+using PTS.Application.Authorization.Policies.Kyc;
 using PTS.Application.Common.Messaging;
 using PTS.Application.Common.Security;
 
@@ -48,7 +50,21 @@ public static class DependencyInjection
         services.AddScoped<IAuthenticatedCurrentUser, AuthenticatedCurrentUser>();
 
         services.AddScoped(typeof(RequestValidation<,>));
-        services.AddScoped(typeof(RequestAuthorization<,>));
+        services.AddScoped<AuthorizationService>();
+        services.AddScoped<PolicyProvider>();
+
+        services.AddPolicy(
+            KycPolicyNames.BusinessAccess,
+            rules =>
+                rules
+                    .Require<CurrentUserOwnsApprovedBusiness>()
+                    .Require<ReviewerAssignedToApplication>()
+        );
+        services.AddPolicy(
+            KycPolicyNames.ApplicationReview,
+            rules => rules.Require<ReviewerAssignedToApplication>()
+        );
+
         services.AddScoped(typeof(RequestAuthentication<,>));
 
         services.Decorate(typeof(ICommandHandler<,>), typeof(ValidationCommandDecorator<,>));

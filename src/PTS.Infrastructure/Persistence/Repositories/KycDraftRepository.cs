@@ -1,15 +1,16 @@
 using Microsoft.EntityFrameworkCore;
-using Npgsql;
+using PTS.Application.Abstractions.Messaging;
 using PTS.Application.Abstractions.Persistence;
 using PTS.Application.Common.Response;
 using PTS.Application.Features.Kyc;
 using PTS.Application.Features.Kyc.Commands.SaveKycDraft;
+using PTS.Application.Features.Kyc.Policies;
 using PTS.Application.Features.Kyc.Queries.GetMyKyc;
 using PTS.Domain.Entities.Kyc;
 
 namespace PTS.Infrastructure.Persistence.Repositories;
 
-public sealed class KycDraftRepository(AppDbContext db, IUnitOfWork unitOfWork)
+public sealed class KycDraftRepository(AppDbContext db, IUserRoleRepository assignments)
     : IKycDraftRepository
 {
     public Task<string?> GetOwnedDocumentKeyAsync(
@@ -18,30 +19,33 @@ public sealed class KycDraftRepository(AppDbContext db, IUnitOfWork unitOfWork)
         CancellationToken ct
     ) =>
         (
-            from document in db.KycDocuments
-            join personal in db.PersonalKycApplications
-                on document.PersonalKycApplicationId equals personal.Id
-            where document.Id == documentId && personal.UserId == ownerId
-            select document.FileReference
+            from d in db.KycDocuments
+            join p in db.PersonalKycApplications on d.PersonalKycApplicationId equals p.Id
+            where d.Id == documentId && p.UserId == ownerId
+            select d.FileReference
         ).SingleOrDefaultAsync(ct);
 
-    public Task<MyKycDraft?> GetCollectorDraftAsync(Guid ownerId, CancellationToken ct) =>
+    public Task<MyKycDraft?> GetOwnerDraftAsync(Guid ownerId, CancellationToken ct) =>
         (
-            from kycCase in db.KycCases
-            join personal in db.PersonalKycApplications
-                on kycCase.PersonalKycApplicationId equals personal.Id
-            where personal.UserId == ownerId && kycCase.BusinessKycApplicationId == null
+            from p in db.PersonalKycApplications.AsNoTracking()
+            join candidate in db.KycCases
+                on p.Id equals candidate.PersonalKycApplicationId
+                into cases
+            from c in cases.DefaultIfEmpty()
+            where
+                p.UserId == ownerId
+                && (c.Business != null || p.Status == KycApplicationStatus.Draft)
             select new MyKycDraft(
-                kycCase.Id,
-                personal.Id,
-                personal.Status.ToString(),
-                personal.LegalName,
-                personal.DateOfBirth,
-                personal.CitizenshipNumber,
-                personal.ResidentialMunicipalityId,
-                personal.ResidentialWardId,
-                personal.ResidentialAddressLine,
-                db.KycDocuments.Where(d => d.PersonalKycApplicationId == personal.Id)
+                c.Business == null ? null : c.Id,
+                p.Id,
+                p.Status.ToString(),
+                p.LegalName,
+                p.DateOfBirth,
+                p.CitizenshipNumber,
+                p.ResidentialMunicipalityId,
+                p.ResidentialWardId,
+                p.ResidentialAddressLine,
+                db.KycDocuments.Where(d => d.PersonalKycApplicationId == p.Id)
                     .OrderBy(d => d.DocumentType)
                     .Select(d => new KycDocumentMetadata(
                         d.Id,
@@ -49,155 +53,204 @@ public sealed class KycDraftRepository(AppDbContext db, IUnitOfWork unitOfWork)
                         d.UploadedAt
                     ))
                     .ToList(),
-                personal.Status == KycApplicationStatus.Rejected
-                    ? db.KycReviewHistory
-                        .Where(review => review.PersonalKycApplicationId == personal.Id
-                            && review.Decision == KycReviewDecision.Rejected)
-                        .OrderByDescending(review => review.ReviewedAt)
-                        .ThenByDescending(review => review.Id)
-                        .Select(review => review.Reason)
+                p.Status == KycApplicationStatus.Rejected
+                || c.Business.Status == KycApplicationStatus.Rejected
+                    ? db
+                        .KycReviewHistory.Where(h =>
+                            h.PersonalKycApplicationId == p.Id
+                            && h.Decision == KycReviewDecision.Rejected
+                        )
+                        .OrderByDescending(h => h.ReviewedAt)
+                        .Select(h => h.Reason)
                         .FirstOrDefault()
-                    : null
+                    : null,
+                c.Business == null ? null : BusinessDetails.From(c.Business)
             )
         ).SingleOrDefaultAsync(ct);
 
-    public async Task<Result<SavedKycDraft>> CreateCollectorDraftAsync(
+    public async Task<Result<SavedKycDraft>> CreateOwnerDraftAsync(
         Guid ownerId,
         SaveKycDraftCommand draft,
         CancellationToken ct
     )
     {
-        // A first upload already owns a transaction that must include its file reference.
-        await using var transaction = db.Database.CurrentTransaction is null
-            ? await db.Database.BeginTransactionAsync(ct)
-            : null;
-        var result = await FindOrCreateDraftAsync(ownerId, draft, ct);
-        if (result.IsSuccess && transaction is not null)
-            await transaction.CommitAsync(ct);
-        return result;
-    }
+        await using var transaction =
+            db.Database.CurrentTransaction == null
+                ? await db.Database.BeginTransactionAsync(ct)
+                : null;
+        // Serialize even when there is no personal application row to lock yet.
+        await db.Database.ExecuteSqlInterpolatedAsync(
+            $"SELECT 1 FROM \"Users\" WHERE \"Id\" = {ownerId} FOR UPDATE",
+            ct
+        );
+        var kind = KycApplicantRequirements.ForOwner(
+            await assignments.GetRoleNamesAsync(ownerId, ct)
+        );
+        if (kind == null)
+            return Error.Forbidden("kyc.owner_role", "One eligible business role is required.");
 
-    private async Task<Result<SavedKycDraft>> FindOrCreateDraftAsync(
-        Guid ownerId,
-        SaveKycDraftCommand draft,
-        CancellationToken ct
-    )
-    {
-        var personal = await db
-            .PersonalKycApplications.FromSql(
-                $"""SELECT *, xmin FROM "PersonalKycApplications" WHERE "UserId" = {ownerId} FOR UPDATE"""
-            )
-            .SingleOrDefaultAsync(ct);
-        if (personal is null)
+        var personal = await db.PersonalKycApplications.SingleOrDefaultAsync(
+            p => p.UserId == ownerId,
+            ct
+        );
+        if (personal == null)
         {
             personal = new PersonalKycApplication(ownerId);
             db.PersonalKycApplications.Add(personal);
         }
-        else
+        var c = await db
+            .KycCases.Include(c => c.Business)
+            .SingleOrDefaultAsync(c => c.PersonalKycApplicationId == personal.Id, ct);
+        if (c?.Business is not null)
         {
-            if (
-                personal.Status is not (KycApplicationStatus.Draft or KycApplicationStatus.Rejected)
-            )
+            if (c.Business.Kind != kind || c.Business.Status != KycApplicationStatus.Draft)
                 return KycApplicationLock.NotEditable;
-            var existing = await FindCollectorDraftAsync(ownerId, ct);
-            if (existing is not null)
-                return existing;
+            return new SavedKycDraft(c.Id, personal.Id, c.Business.Id);
         }
-
-        var collectorCase = new KycCase(personal.Id);
-        db.KycCases.Add(collectorCase);
-        try
+        if (personal.Status != KycApplicationStatus.Draft)
+            return Error.Conflict(
+                "kyc.legacy_case",
+                "A previous personal review cannot be submitted as a new business draft."
+            );
+        if (c == null)
         {
-            return await SaveDetailsAsync(personal, collectorCase.Id, draft, ct);
+            c = new KycCase(personal.Id);
+            db.KycCases.Add(c);
         }
-        catch (DbUpdateException ex)
-            when (ex.InnerException
-                    is PostgresException
-                    {
-                        SqlState: PostgresErrorCodes.UniqueViolation,
-                        ConstraintName: "IX_PersonalKycApplications_UserId"
-                            or "IX_KycCases_PersonalKycApplicationId"
-                    }
-            )
-        {
-            // Another first save committed while this request was creating the draft.
-            // A first upload can still save a document in this context. Drop the losing
-            // draft changes so its next SaveChanges does not retry the failed insert.
-            db.Entry(collectorCase).State = EntityState.Detached;
-            db.Entry(personal).State = EntityState.Detached;
-            var existing = await FindCollectorDraftAsync(ownerId, ct);
-            if (existing is null)
-                throw;
-            var editable = await db.LockEditableApplicationAsync(ownerId, existing.CaseId, ct);
-            if (!editable.TryGetValue(out _, out var error))
-                return error;
-            return existing;
-        }
+        var business = new BusinessKycApplication(kind.Value);
+        c.Attach(business);
+        db.BusinessKycApplications.Add(business);
+        var result = await SaveAsync(personal, c, draft, ct);
+        if (result.IsSuccess && transaction != null)
+            await transaction.CommitAsync(ct);
+        return result;
     }
 
-    private Task<SavedKycDraft?> FindCollectorDraftAsync(Guid ownerId, CancellationToken ct) =>
-        (
-            from kycCase in db.KycCases
-            join personal in db.PersonalKycApplications
-                on kycCase.PersonalKycApplicationId equals personal.Id
-            where personal.UserId == ownerId && kycCase.BusinessKycApplicationId == null
-            select new SavedKycDraft(kycCase.Id, personal.Id)
-        ).SingleOrDefaultAsync(ct);
-
-    public async Task<Result<SavedKycDraft>> UpdateCollectorDraftAsync(
+    public async Task<Result<SavedKycDraft>> UpdateOwnerDraftAsync(
         Guid ownerId,
         Guid caseId,
         SaveKycDraftCommand draft,
         CancellationToken ct
     )
     {
-        await using var transaction = await db.Database.BeginTransactionAsync(ct);
-        var editable = await db.LockEditableApplicationAsync(ownerId, caseId, ct);
-        if (!editable.TryGetValue(out var personal, out var error))
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        var locked = await db.LockOwnedApplicationAsync(ownerId, caseId, ct);
+        if (!locked.TryGetValue(out var p, out var error))
             return error;
-
-        var result = await SaveDetailsAsync(personal, caseId, draft, ct);
+        var c = await db.KycCases.Include(c => c.Business).SingleAsync(c => c.Id == caseId, ct);
+        if (
+            c.Business!.Kind
+            != KycApplicantRequirements.ForOwner(await assignments.GetRoleNamesAsync(ownerId, ct))
+        )
+            return Error.Forbidden(
+                "kyc.owner_role",
+                "Business type must match the assigned owner role."
+            );
+        var result = await SaveAsync(p, c, draft, ct);
         if (result.IsSuccess)
-            await transaction.CommitAsync(ct);
+            await tx.CommitAsync(ct);
         return result;
     }
 
-    private async Task<Result<SavedKycDraft>> SaveDetailsAsync(
-        PersonalKycApplication personal,
-        Guid caseId,
+    private async Task<Result<SavedKycDraft>> SaveAsync(
+        PersonalKycApplication p,
+        KycCase c,
         SaveKycDraftCommand draft,
         CancellationToken ct
     )
     {
-        personal.ApplyDraftDetails(
-            draft.LegalName,
-            draft.DateOfBirth,
-            draft.CitizenshipNumber,
-            draft.ResidentialMunicipalityId,
-            draft.ResidentialWardId,
-            draft.ResidentialAddressLine
-        );
+        var business = c.Business!;
+        bool editsPersonal =
+            draft.ReplacePersonal
+            || draft.Business == null
+            || draft.LegalName != null
+            || draft.DateOfBirth != null
+            || draft.CitizenshipNumber != null
+            || draft.ResidentialMunicipalityId != null
+            || draft.ResidentialWardId != null
+            || draft.ResidentialAddressLine != null;
+        if (
+            editsPersonal
+                && p.Status is not (KycApplicationStatus.Draft or KycApplicationStatus.Rejected)
+            || draft.Business != null
+                && business.Status
+                    is not (KycApplicationStatus.Draft or KycApplicationStatus.Rejected)
+        )
+            return KycApplicationLock.NotEditable;
 
-        try
-        {
-            await unitOfWork.SaveChangesAsync(ct);
-        }
-        catch (DbUpdateException ex)
-            when (ex.InnerException
-                    is PostgresException
-                    {
-                        SqlState: PostgresErrorCodes.ForeignKeyViolation,
-                        ConstraintName: "FK_PersonalKycApplications_Municipalities_ResidentialMunicipal~"
-                            or "FK_PersonalKycApplications_Wards_ResidentialWardId"
-                    }
-            )
-        {
+        if (
+            !await ValidAddressAsync(draft.ResidentialMunicipalityId, draft.ResidentialWardId, ct)
+            || !await ValidAddressAsync(draft.Business?.MunicipalityId, draft.Business?.WardId, ct)
+        )
             return Error.Validation(
                 "kyc.invalid_address",
-                "The selected municipality or ward does not exist."
+                "Select an existing municipality and ward."
+            );
+
+        if (editsPersonal)
+            p.ApplyDraftDetails(
+                draft.LegalName,
+                draft.DateOfBirth,
+                draft.CitizenshipNumber,
+                draft.ResidentialMunicipalityId,
+                draft.ResidentialWardId,
+                draft.ResidentialAddressLine,
+                draft.ReplacePersonal
+            );
+        if (draft.Business is { } b)
+        {
+            if (
+                business.Kind == BusinessKind.Farm
+                    && (b.PanNumber != null || b.RegistrationNumber != null)
+                || business.Kind is BusinessKind.Retail or BusinessKind.Wholesale
+                    && b.Classification != null
+            )
+                return Error.Validation(
+                    "kyc.business_fields",
+                    "These fields do not belong to the assigned business type."
+                );
+            business.Edit(
+                b.Name,
+                b.MunicipalityId,
+                b.WardId,
+                b.AddressLine,
+                b.PanNumber,
+                b.RegistrationNumber,
+                b.Classification,
+                b.ReplaceFields
             );
         }
+        await db.SaveChangesAsync(ct);
+        return new SavedKycDraft(c.Id, p.Id, business.Id);
+    }
 
-        return new SavedKycDraft(caseId, personal.Id);
+    private async Task<bool> ValidAddressAsync(
+        int? municipality,
+        int? ward,
+        CancellationToken ct
+    ) =>
+        (municipality == null || await db.Municipalities.AnyAsync(m => m.Id == municipality, ct))
+        && (ward == null || await db.Wards.AnyAsync(w => w.Id == ward, ct));
+
+    public async Task<Result<Unit>> DiscardAsync(Guid ownerId, Guid caseId, CancellationToken ct)
+    {
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        var locked = await db.LockOwnedApplicationAsync(ownerId, caseId, ct);
+        if (!locked.TryGetValue(out var personal, out var error))
+            return error;
+        var c = await db.KycCases.Include(c => c.Business).SingleAsync(c => c.Id == caseId, ct);
+        if (c.SubmittedAt != null || c.Business!.Status != KycApplicationStatus.Draft)
+            return KycApplicationLock.NotEditable;
+        await db
+            .KycDocuments.Where(d =>
+                d.PersonalKycApplicationId == personal.Id
+                && d.DocumentType > KycDocumentType.PersonalPhoto
+            )
+            .ExecuteDeleteAsync(ct);
+        db.KycCases.Remove(c);
+        db.BusinessKycApplications.Remove(c.Business);
+        await db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
+        return Unit.Value;
     }
 }

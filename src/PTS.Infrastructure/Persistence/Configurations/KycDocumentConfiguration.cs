@@ -8,6 +8,7 @@ public sealed class KycDocumentConfiguration : IEntityTypeConfiguration<KycDocum
 {
     public void Configure(EntityTypeBuilder<KycDocument> builder)
     {
+        builder.HasOne<BusinessKycApplication>().WithMany().HasForeignKey(d => d.BusinessKycApplicationId).OnDelete(DeleteBehavior.Restrict);
         builder.HasKey(document => document.Id);
         builder.HasOne<PersonalKycApplication>()
             .WithMany()
@@ -17,9 +18,12 @@ public sealed class KycDocumentConfiguration : IEntityTypeConfiguration<KycDocum
         builder.HasIndex(document => new { document.PersonalKycApplicationId, document.DocumentType })
             .IsUnique();
 
+        builder.HasIndex(d => d.PersonalKycApplicationId).HasDatabaseName("IX_KycDocuments_OneLandProof").IsUnique().HasFilter("\"DocumentType\" IN (6,7)");
+
         builder.ToTable(table =>
         {
-            table.HasCheckConstraint("CK_KycDocuments_DocumentType", "\"DocumentType\" IN (1, 2, 3)");
+            table.HasCheckConstraint("CK_KycDocuments_Section", "(\"BusinessKycApplicationId\" IS NOT NULL) = (\"DocumentType\" > 3)");
+            table.HasCheckConstraint("CK_KycDocuments_DocumentType", "\"DocumentType\" BETWEEN 1 AND 7");
             table.HasCheckConstraint("CK_KycDocuments_FileReference", "\"FileReference\" ~ '[^[:space:]]'");
         });
     }

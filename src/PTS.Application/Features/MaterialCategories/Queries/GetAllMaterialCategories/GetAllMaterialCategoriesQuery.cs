@@ -1,8 +1,8 @@
 using PTS.Application.Abstractions.Messaging;
-using PTS.Application.Common.Security;
+using PTS.Application.Authorization;
 
 namespace PTS.Application.Features.MaterialCategories.Queries.GetAllMaterialCategories;
 
-[RequirePermission(Permissions.No.Permission)]
+[DenyAccess]
 public sealed record GetAllMaterialCategoriesQuery()
     : IQuery<List<MaterialCategoryResult>>;

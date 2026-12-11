@@ -12,9 +12,6 @@ public sealed class RemoveKycDocumentHandler(
 {
     public async Task<Result<Unit>> Handle(RemoveKycDocumentCommand command, CancellationToken ct)
     {
-        if (CollectorAccess.Check(currentUser) is { } denied)
-            return denied;
-
         return await writer.RemoveAsync(currentUser.Id, command.CaseId, command.DocumentId, ct);
     }
 }

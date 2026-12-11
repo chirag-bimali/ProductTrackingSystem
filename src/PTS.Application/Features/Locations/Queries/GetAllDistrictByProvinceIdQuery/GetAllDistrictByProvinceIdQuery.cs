@@ -1,7 +1,7 @@
 using PTS.Application.Abstractions.Messaging;
-using PTS.Application.Common.Security;
+using PTS.Application.Authorization;
 
 namespace PTS.Application.Features.Locations.Queries.GetAllDistrictByProvinceIdQuery;
 
-[RequirePermission(Permissions.No.Permission)]
+[DenyAccess]
 public record GetAllDistrictByProvinceIdQuery(int ProvinceId) : IQuery<List<DistrictResult>>;

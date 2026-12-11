@@ -2,7 +2,7 @@
 
 [Back to the KYC guide](README.md)
 
-These scenarios describe expected behavior for a future build. The locations, names, and record labels are examples.
+These scenarios define the release checks for initial owner onboarding. The locations, names, and record labels are examples.
 
 ## Applicant paths
 

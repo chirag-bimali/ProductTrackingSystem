@@ -1,6 +1,6 @@
 using System.Reflection;
 
-namespace PTS.Application.Common.Security;
+namespace PTS.Application.Authorization;
 
 public static class Permissions
 {
@@ -12,9 +12,13 @@ public static class Permissions
             .Select(f => (string)f.GetRawConstantValue()!)
             .ToList();
 
-    public static class No
+    public static class Kyc
     {
-        public const string Permission = "no.permission";
+        public const string Operate = "business.operate";
+        public const string Apply = "kyc.apply";
+        public const string Locations = "kyc.locations";
+        public const string ReadFile = "kyc.file.read";
+        public const string Approve = "kyc.approve";
     }
 
     public static class Users

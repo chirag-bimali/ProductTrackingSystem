@@ -1,9 +1,9 @@
-using PTS.Application.Common.Security;
+using PTS.Application.Authorization;
 
 namespace PTS.Application.Features.Locations.Queries.GetAllMunicipalityByDistrictIdQuery;
 
 using PTS.Application.Abstractions.Messaging;
 
-[RequirePermission(Permissions.No.Permission)]
+[DenyAccess]
 public record GetAllMunicipalityByDistrictIdQuery(int DistrictId)
     : IQuery<List<MunicipalityResult>>;

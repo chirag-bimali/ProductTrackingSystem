@@ -1,5 +1,5 @@
 using PTS.Application.Abstractions.Messaging;
-using PTS.Application.Common.Security;
+using PTS.Application.Authorization;
 
 namespace PTS.Application.Features.Units.Commands.UpdateUnit;
 

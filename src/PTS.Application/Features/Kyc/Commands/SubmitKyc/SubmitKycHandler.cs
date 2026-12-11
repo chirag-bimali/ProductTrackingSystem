@@ -12,9 +12,6 @@ public sealed class SubmitKycHandler(
 {
     public async Task<Result<Unit>> Handle(SubmitKycCommand command, CancellationToken ct)
     {
-        if (CollectorAccess.Check(currentUser) is { } denied)
-            return denied;
-
-        return await submissions.SubmitCollectorAsync(currentUser.Id, command.CaseId, ct);
+        return await submissions.SubmitOwnerAsync(currentUser.Id, command.CaseId, ct);
     }
 }

@@ -15,6 +15,8 @@ public class AppDbContext(
     public DbSet<Role> Roles => Set<Role>();
     public DbSet<User> Users => Set<User>();
     public DbSet<PersonalKycApplication> PersonalKycApplications => Set<PersonalKycApplication>();
+    public DbSet<ApprovedBusiness> ApprovedBusinesses => Set<ApprovedBusiness>();
+    public DbSet<BusinessKycApplication> BusinessKycApplications => Set<BusinessKycApplication>();
     public DbSet<KycCase> KycCases => Set<KycCase>();
     public DbSet<KycDocument> KycDocuments => Set<KycDocument>();
     public DbSet<KycReviewHistory> KycReviewHistory => Set<KycReviewHistory>();

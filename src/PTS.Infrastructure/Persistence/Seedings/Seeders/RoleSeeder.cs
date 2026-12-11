@@ -13,6 +13,8 @@ public class RoleSeeder(AppDbContext _db) : ISeeder
         ("FactoryAdmin", "फ्याक्ट्री एडमिन"),
         ("Farmer", "किसान"),
         ("LocalAdmin", "स्थानीय एडमिन"),
+        ("Retailer", "खुद्रा विक्रेता"),
+        ("Wholesaler", "थोक विक्रेता"),
         ("Collector", "संग्रहकर्ता"),
     ];
 

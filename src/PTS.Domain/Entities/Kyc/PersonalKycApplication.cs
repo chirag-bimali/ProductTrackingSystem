@@ -29,10 +29,15 @@ public class PersonalKycApplication
 
     private PersonalKycApplication() { }
 
-    public void Reject(DateTime reviewedAt)
+    public void Touch(DateTime now) => UpdatedAt = now;
+
+    public void Reject(DateTime reviewedAt, bool reassessTransferredApproval = false)
     {
-        if (Status != KycApplicationStatus.PendingReview)
-            throw new InvalidOperationException("Only a pending application can be rejected.");
+        if (
+            Status != KycApplicationStatus.PendingReview
+            && !(reassessTransferredApproval && Status == KycApplicationStatus.Approved)
+        )
+            throw new InvalidOperationException("Personal review is not available.");
         Status = KycApplicationStatus.Rejected;
         UpdatedAt = reviewedAt;
     }
@@ -52,26 +57,44 @@ public class PersonalKycApplication
         string? citizenshipNumber = null,
         int? residentialMunicipalityId = null,
         int? residentialWardId = null,
-        string? residentialAddressLine = null)
+        string? residentialAddressLine = null
+    )
     {
         Id = Guid.NewGuid();
         UserId = userId;
         Status = KycApplicationStatus.Draft;
         CreatedAt = DateTime.UtcNow;
-        ApplyDraftDetails(legalName, dateOfBirth, citizenshipNumber,
-            residentialMunicipalityId, residentialWardId, residentialAddressLine);
+        ApplyDraftDetails(
+            legalName,
+            dateOfBirth,
+            citizenshipNumber,
+            residentialMunicipalityId,
+            residentialWardId,
+            residentialAddressLine
+        );
         UpdatedAt = CreatedAt;
     }
 
-    public void ApplyDraftDetails(string? legalName, DateOnly? dateOfBirth, string? citizenshipNumber,
-        int? residentialMunicipalityId, int? residentialWardId, string? residentialAddressLine)
+    public void ApplyDraftDetails(
+        string? legalName,
+        DateOnly? dateOfBirth,
+        string? citizenshipNumber,
+        int? residentialMunicipalityId,
+        int? residentialWardId,
+        string? residentialAddressLine,
+        bool replace = false
+    )
     {
-        LegalName = legalName ?? LegalName;
-        DateOfBirth = dateOfBirth ?? DateOfBirth;
-        CitizenshipNumber = citizenshipNumber ?? CitizenshipNumber;
-        ResidentialMunicipalityId = residentialMunicipalityId ?? ResidentialMunicipalityId;
-        ResidentialWardId = residentialWardId ?? ResidentialWardId;
-        ResidentialAddressLine = residentialAddressLine ?? ResidentialAddressLine;
+        LegalName = replace ? legalName : legalName ?? LegalName;
+        DateOfBirth = replace ? dateOfBirth : dateOfBirth ?? DateOfBirth;
+        CitizenshipNumber = replace ? citizenshipNumber : citizenshipNumber ?? CitizenshipNumber;
+        ResidentialMunicipalityId = replace
+            ? residentialMunicipalityId
+            : residentialMunicipalityId ?? ResidentialMunicipalityId;
+        ResidentialWardId = replace ? residentialWardId : residentialWardId ?? ResidentialWardId;
+        ResidentialAddressLine = replace
+            ? residentialAddressLine
+            : residentialAddressLine ?? ResidentialAddressLine;
         UpdatedAt = DateTime.UtcNow;
     }
 }

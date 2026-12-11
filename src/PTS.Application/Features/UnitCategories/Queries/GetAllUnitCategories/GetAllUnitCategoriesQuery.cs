@@ -1,7 +1,7 @@
 using PTS.Application.Abstractions.Messaging;
-using PTS.Application.Common.Security;
+using PTS.Application.Authorization;
 
 namespace PTS.Application.Features.UnitCategories.Queries.GetAllUnitCategories;
 
-[RequirePermission(Permissions.No.Permission)]
+[DenyAccess]
 public sealed record GetAllUnitCategoriesQuery() : IQuery<List<UnitCategoryResult>>;

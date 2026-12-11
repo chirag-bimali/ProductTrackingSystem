@@ -1,5 +1,5 @@
 using PTS.Application.Abstractions.Messaging;
-using PTS.Application.Common.Security;
+using PTS.Application.Authorization;
 using PTS.Application.Features.Materials.Common;
 
 namespace PTS.Application.Features.Materials.Commands.UpdateMaterial;

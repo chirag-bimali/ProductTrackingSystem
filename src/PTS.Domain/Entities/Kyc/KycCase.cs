@@ -9,6 +9,16 @@ public class KycCase
     public DateTime CreatedAt { get; private set; }
     public DateTime? SubmittedAt { get; private set; }
 
+    public BusinessKycApplication? Business { get; private set; }
+
+    public void Attach(BusinessKycApplication business)
+    {
+        if (BusinessKycApplicationId.HasValue)
+            throw new InvalidOperationException("A business is already attached.");
+        Business = business;
+        BusinessKycApplicationId = business.Id;
+    }
+
     private KycCase() { }
 
     public void RouteForReview(int municipalityId, DateTime submittedAt)

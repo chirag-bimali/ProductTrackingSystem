@@ -1,17 +1,16 @@
 using PTS.Application.Abstractions.Messaging;
-using PTS.Application.Common.Security;
+using PTS.Application.Authorization;
 
 namespace PTS.Application.Features.Authentication.Commands.Register;
 
-[RequireNoAuthentication]
-[RequirePermission(Permissions.No.Permission)]
+[PublicAccess]
 public record RegisterCommand(
     string NameEn,
     string NameNp,
     string Contact,
     string Email,
     string Password,
-    string Role // "Farmer" or "FactoryAdmin"
+    string Role
 ) : ICommand<RegisterResult>;
 
 public record RegisterResult(Guid UserId);

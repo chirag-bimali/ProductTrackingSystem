@@ -2,7 +2,7 @@
 
 [Back to the KYC guide](README.md)
 
-This is a proposed build plan for the existing .NET solution. It describes work to implement. The handler names reflect the agreed split between saving, submitting, and making review decisions. The HTTP paths and column names below are examples.
+The applicant and reviewer portal is served by the API at **/kyc/**. The application layer authorizes requests; the write transaction rechecks ownership or municipal assignment, section eligibility and review version before applying a decision.
 
 ## Where the code goes
 
@@ -24,9 +24,9 @@ src/
   PTS.Domain/
     Entities/Kyc/
       KycCase               PersonalKycApplication
-      BusinessKycApplication                    KycDocument
+      BusinessKycApplication  ApprovedBusiness  KycDocument
       KycReviewHistory
-    Entities/Business.cs
+
   PTS.Infrastructure/
     Persistence/Configurations/
     Persistence/Repositories/
@@ -36,7 +36,7 @@ src/
 
 Use the controllers to bind requests, get the signed-in actor, and dispatch commands or queries. Application handlers coordinate ownership, municipality scope, validation, storage, and transactions. Domain entities enforce valid transitions. Infrastructure implements persistence and file access. Keep one definition of the required fields and file slots for each business type.
 
-Follow the existing dispatcher, result mapping, and unit-of-work conventions. <a name="rule-seed"></a>The [role seeder](../../src/PTS.Infrastructure/Persistence/Seedings/Seeders/RoleSeeder.cs) checks for missing roles but its catalogue does not yet include Retailer or Wholesaler. Add them and verify seeding twice on a fresh database and on an existing installation. [Material controller](../../src/PTS.API/Controllers/MaterialController.cs) · [API response mapping](../../src/PTS.API/Controllers/ApiControllerBase.cs) · [Unit of work](../../src/PTS.Application/Abstractions/Persistence/IUnitOfWork.cs)
+Follow the existing dispatcher, result mapping, and unit-of-work conventions. <a name="rule-seed"></a>The [role seeder](../../src/PTS.Infrastructure/Persistence/Seedings/Seeders/RoleSeeder.cs) checks for missing roles, including Retailer and Wholesaler, without replacing existing assignments. [Material controller](../../src/PTS.API/Controllers/MaterialController.cs) · [API response mapping](../../src/PTS.API/Controllers/ApiControllerBase.cs) · [Unit of work](../../src/PTS.Application/Abstractions/Persistence/IUnitOfWork.cs)
 
 ## Trace a personal KYC approval
 
@@ -45,11 +45,11 @@ Follow the existing dispatcher, result mapping, and unit-of-work conventions. <a
 3. The KYC review policy requires the [assignment rule](../../src/PTS.Application/Authorization/Policies/Kyc/AssignedToApplication.cs). The rule uses the [review reader](../../src/PTS.Infrastructure/Persistence/Repositories/Kyc/Reviews/KycReviewReader.cs) to check whether the application belongs to the reviewer's municipality.
 4. After validation, the [review writer](../../src/PTS.Infrastructure/Persistence/Repositories/Kyc/Reviews/KycReviewWriter.cs) checks the assignment, pending status, and expected version inside the transaction. It saves the decision and history together.
 
-Approve KYC is the first migrated KYC operation. Other KYC requests explicitly deny access until their own rules are defined. To run the [HTTP and PostgreSQL tests](../../tests/PTS.API.Tests/ApproveKycPostgresTests.cs), set `PTS_AUTH_TEST_POSTGRES` to a test server connection string with permission to create databases. The fixture creates and removes its own database.
+For database and browser tests, see [local verification](#local-run-and-verification).
 
 ## Applicant access in the revised design
 
-Grant onboarding operations through application-layer permissions to Farmers, Retailers, Wholesalers and Factory Admins acting as owners. Keep Collector login intact but grant no onboarding access. Do not implement the exclusion in a controller or add Collector-specific checks to queries. Ownership, assigned municipality, document access and section-state checks still apply. The approval trace above covers reviewer access only. Applicant access to business features must use the application-layer authorization service and require both approvals.
+Grant onboarding operations through application-layer permissions to Farmers, Retailers, Wholesalers and Factory Admins acting as owners. Keep Collector login intact but grant no onboarding access. Do not implement the exclusion in a controller or add Collector-specific checks to queries. Ownership, assigned municipality, document access and section-state checks still apply. The protected business read at GET /api/kyc/business requires both the operation permission and the approved-owner policy. It returns only the current owner’s approved business.
 
 ## Commands
 
@@ -110,6 +110,21 @@ The current user, municipality assignment, and EF Core provider are already part
 ## Transfer transaction
 
 Reassign the same case on corrected business resubmission. Keep both section histories and the existing personal approval. While the transferred business is pending, allow its new municipality to reject that approval with a required reason. Serialize this decision with business approval: update personal status, citizenship reservation, business waiting status, queue eligibility, versions and history in one transaction. A stale request from either municipality cannot create a business or overwrite the newer decision.
+
+## Local run and verification
+
+1. Configure the API using the [example settings](../../src/PTS.API/appsettings.example.json): provide a development database connection and a signing key locally. Do not commit credentials.
+2. Apply local EF migrations to that development database. For a fresh checkout with no migrations, scaffold the initial model first. For an existing database, use its matching local migration history; do not scaffold a new initial migration over existing tables. Keep generated files local.
+3. Run the API under its development profile so reference data and roles are seeded. Open **/kyc/** at the host address printed by ASP.NET Core. Use an assigned owner or municipal Local Admin account. A Collector can sign in but cannot access onboarding.
+4. For PostgreSQL tests, set PTS_AUTH_TEST_POSTGRES to a local test-server connection allowed to create databases. Each fixture creates and removes its own database. For the live browser journey also set PTS_KYC_BROWSER_TESTS=1 and install the Chromium version used by Microsoft.Playwright. Without these settings, those tests are skipped.
+
+~~~powershell
+dotnet build PTS.slnx
+dotnet ef database update --project src/PTS.Infrastructure --startup-project src/PTS.API
+dotnet run --project src/PTS.API
+~~~
+
+Run tests separately with **dotnet test PTS.slnx**. The [HTTP journeys](../../tests/PTS.API.Tests/OwnerOnboardingTests.cs), [transaction checks](../../tests/PTS.API.Tests/OnboardingIntegrityTests.cs) and [mobile-width browser journey](../../tests/PTS.API.Tests/KycBrowserTests.cs) exercise different parts of the release.
 
 ## Suggested delivery order
 
