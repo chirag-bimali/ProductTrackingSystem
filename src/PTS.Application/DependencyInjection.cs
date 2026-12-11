@@ -55,10 +55,7 @@ public static class DependencyInjection
 
         services.AddPolicy(
             KycPolicyNames.BusinessAccess,
-            rules =>
-                rules
-                    .Require<CurrentUserOwnsApprovedBusiness>()
-                    .Require<ReviewerAssignedToApplication>()
+            rules => rules.Require<CurrentUserOwnsApprovedBusiness>()
         );
         services.AddPolicy(
             KycPolicyNames.ApplicationReview,

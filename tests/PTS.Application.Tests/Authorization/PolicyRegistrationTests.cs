@@ -51,6 +51,120 @@ public sealed class PolicyRegistrationTests
         Assert.Empty(services);
     }
 
+    [Fact]
+    public async Task Nested_conditions_evaluate_all_any_and_not()
+    {
+        var services = new ServiceCollection();
+        services.AddScoped<PassingRule>();
+        services.AddScoped<FailingRule>();
+        services.AddScoped<PolicyProvider>();
+        services.AddPolicy("test.nested", rules =>
+            rules.Require(
+                PolicyCondition.All(
+                    PolicyCondition.Rule<PassingRule>(),
+                    PolicyCondition.Any(
+                        PolicyCondition.Rule<FailingRule>(),
+                        PolicyCondition.Not(PolicyCondition.Rule<FailingRule>())
+                    )
+                )
+            )
+        );
+
+        using var provider = services.BuildServiceProvider(validateScopes: true);
+        using var scope = provider.CreateScope();
+        var policy = scope.ServiceProvider
+            .GetRequiredService<PolicyProvider>()
+            .Find("test.nested");
+
+        Assert.NotNull(policy);
+        Assert.True(await policy.EvaluateAsync(new AuthorizationContext(Guid.NewGuid(), null), default));
+        Assert.Equal(1, scope.ServiceProvider.GetRequiredService<PassingRule>().Checks);
+        Assert.Equal(2, scope.ServiceProvider.GetRequiredService<FailingRule>().Checks);
+    }
+
+    [Fact]
+    public async Task Any_short_circuits_after_a_satisfied_condition()
+    {
+        var services = new ServiceCollection();
+        services.AddScoped<PassingRule>();
+        services.AddScoped<FailingRule>();
+        services.AddScoped<PolicyProvider>();
+        services.AddPolicy("test.short-circuit", rules =>
+            rules.Require(
+                PolicyCondition.Any(
+                    PolicyCondition.Rule<PassingRule>(),
+                    PolicyCondition.Not(PolicyCondition.Rule<FailingRule>())
+                )
+            )
+        );
+
+        using var provider = services.BuildServiceProvider(validateScopes: true);
+        using var scope = provider.CreateScope();
+        var policy = scope.ServiceProvider
+            .GetRequiredService<PolicyProvider>()
+            .Find("test.short-circuit");
+
+        Assert.NotNull(policy);
+        Assert.True(await policy.EvaluateAsync(new AuthorizationContext(Guid.NewGuid(), null), default));
+        Assert.Equal(0, scope.ServiceProvider.GetRequiredService<FailingRule>().Checks);
+    }
+
+    [Fact]
+    public async Task All_short_circuits_after_a_failed_condition()
+    {
+        var services = new ServiceCollection();
+        services.AddScoped<PassingRule>();
+        services.AddScoped<FailingRule>();
+        services.AddScoped<PolicyProvider>();
+        services.AddPolicy("test.all-short-circuit", rules =>
+            rules.Require(
+                PolicyCondition.All(
+                    PolicyCondition.Rule<FailingRule>(),
+                    PolicyCondition.Rule<PassingRule>()
+                )
+            )
+        );
+
+        using var provider = services.BuildServiceProvider(validateScopes: true);
+        using var scope = provider.CreateScope();
+        var policy = scope.ServiceProvider
+            .GetRequiredService<PolicyProvider>()
+            .Find("test.all-short-circuit");
+
+        Assert.NotNull(policy);
+        Assert.False(await policy.EvaluateAsync(new AuthorizationContext(Guid.NewGuid(), null), default));
+        Assert.Equal(0, scope.ServiceProvider.GetRequiredService<PassingRule>().Checks);
+    }
+
+    [Fact]
+    public void Condition_groups_reject_empty_children()
+    {
+        Assert.Throws<ArgumentException>(() => PolicyCondition.All());
+        Assert.Throws<ArgumentException>(() => PolicyCondition.Any());
+    }
+
+    private sealed class PassingRule : IAuthorizationRule
+    {
+        public int Checks { get; private set; }
+
+        public Task<bool> IsSatisfiedAsync(AuthorizationContext context, CancellationToken ct)
+        {
+            Checks++;
+            return Task.FromResult(true);
+        }
+    }
+
+    private sealed class FailingRule : IAuthorizationRule
+    {
+        public int Checks { get; private set; }
+
+        public Task<bool> IsSatisfiedAsync(AuthorizationContext context, CancellationToken ct)
+        {
+            Checks++;
+            return Task.FromResult(false);
+        }
+    }
+
     private sealed class SignoffRule(bool signedOff) : IAuthorizationRule
     {
         public int Checks { get; private set; }

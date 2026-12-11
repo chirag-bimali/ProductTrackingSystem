@@ -5,16 +5,22 @@ namespace PTS.Application.Authorization;
 
 internal sealed class PolicyRules
 {
-    private readonly List<Type> ruleTypes = [];
+    private readonly List<PolicyCondition> conditions = [];
 
     public PolicyRules Require<TRule>()
         where TRule : class, IAuthorizationRule
     {
-        ruleTypes.Add(typeof(TRule));
+        return Require(PolicyCondition.Rule<TRule>());
+    }
+
+    internal PolicyRules Require(PolicyCondition condition)
+    {
+        ArgumentNullException.ThrowIfNull(condition);
+        conditions.Add(condition);
         return this;
     }
 
-    internal Type[] ToArray() => ruleTypes.ToArray();
+    internal PolicyCondition[] ToArray() => [.. conditions];
 }
 
 internal static class PolicyRegistration
@@ -31,20 +37,17 @@ internal static class PolicyRegistration
 
         configure(rules);
 
-        var ruleTypes = rules.ToArray();
+        var conditions = rules.ToArray();
 
-        if (ruleTypes.Length == 0)
+        if (conditions.Length == 0)
             throw new ArgumentException(
-                $"Policy '{name}' must require at least one rule.",
+                $"Policy '{name}' must require at least one condition.",
                 nameof(configure)
             );
 
-        foreach (var ruleType in ruleTypes)
+        foreach (var ruleType in conditions.SelectMany(condition => condition.RuleTypes).Distinct())
             services.TryAddScoped(ruleType);
 
-        services.AddScoped<IPolicy>(scope => new CompositePolicy(
-            name,
-            ruleTypes.Select(type => (IAuthorizationRule)scope.GetRequiredService(type))
-        ));
+        services.AddScoped<IPolicy>(scope => new CompositePolicy(name, conditions, scope));
     }
 }
