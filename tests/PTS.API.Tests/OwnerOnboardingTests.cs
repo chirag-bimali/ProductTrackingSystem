@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using PTS.Domain.Entities.Kyc;
 using Xunit;
+using static PTS.API.Tests.ApprovalDatabase;
 
 namespace PTS.API.Tests;
 
@@ -16,29 +17,65 @@ public sealed class OwnerOnboardingTests(ApprovalDatabase database)
         return JsonDocument.Parse(body).RootElement.GetProperty("data").Clone();
     }
 
-    private static async Task<Guid> Upload(HttpClient client, string url, KycDocumentType slot)
-    {
-        using var form = new MultipartFormDataContent();
-        form.Add(new StringContent(slot.ToString()), "slot");
-        form.Add(
-            new ByteArrayContent(
-                Convert.FromBase64String(
-                    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+X2ZkAAAAASUVORK5CYII="
-                )
-            ),
-            "file",
-            "sample.png"
-        );
-        return (await Read(await client.PostAsync(url, form)))
+    private static async Task<Guid> Upload(HttpClient client, string url, KycDocumentType slot) =>
+        (await Read(await UploadDocument(client, url, slot)))
             .GetProperty("document")
             .GetProperty("documentId")
             .GetGuid();
+
+    [PostgresFact]
+    public async Task Collectors_can_submit_personal_evidence_only()
+    {
+        using var collector = database.Client(await database.NewOwner("Collector"));
+        var draft = await Read(
+            await collector.PostAsJsonAsync(
+                "/api/kyc/drafts",
+                new
+                {
+                    legalName = "Sita",
+                    dateOfBirth = "1991-08-10",
+                    citizenshipNumber = "001-234",
+                    residentialMunicipalityId = 2,
+                    residentialWardId = 2,
+                }
+            )
+        );
+        var uri = "/api/kyc/cases/" + draft.GetProperty("caseId").GetGuid();
+        var documents = uri + "/documents";
+        foreach (var slot in new[] { KycDocumentType.PanCertificate, KycDocumentType.LandLease })
+            Assert.Equal(
+                HttpStatusCode.Forbidden,
+                (await UploadDocument(collector, documents, slot)).StatusCode
+            );
+
+        var front = await Upload(collector, documents, KycDocumentType.CitizenshipFront);
+        Assert.Equal(
+            HttpStatusCode.OK,
+            (await collector.GetAsync($"/api/kyc/documents/{front}")).StatusCode
+        );
+        await Upload(collector, documents, KycDocumentType.CitizenshipBack);
+        Assert.Equal(
+            HttpStatusCode.BadRequest,
+            (await collector.PostAsync(uri + "/submit", null)).StatusCode
+        );
+        await Upload(collector, documents, KycDocumentType.PersonalPhoto);
+        Assert.Equal(
+            HttpStatusCode.NoContent,
+            (await collector.PostAsync(uri + "/submit", null)).StatusCode
+        );
+        var current = await Read(await collector.GetAsync("/api/kyc/me"));
+        Assert.Equal("PendingReview", current.GetProperty("status").GetString());
+        Assert.Equal(JsonValueKind.Null, current.GetProperty("business").ValueKind);
+        Assert.Equal(
+            HttpStatusCode.Forbidden,
+            (await collector.GetAsync("/api/kyc/business")).StatusCode
+        );
     }
 
     [PostgresFact]
-    public async Task Owners_complete_one_business_and_transferred_identity_can_be_reassessed()
+    public async Task Owners_can_draft_but_only_a_farm_is_complete_without_a_business_unit()
     {
-        foreach (var role in new[] { "Farmer", "Retailer", "Wholesaler", "FactoryAdmin" })
+        foreach (var role in new[] { "Farmer", "BusinessAccount" })
         {
             var userId = await database.NewOwner(role);
             using var owner = database.Client(userId);
@@ -80,7 +117,7 @@ public sealed class OwnerOnboardingTests(ApprovalDatabase database)
                         wardId = 1,
                         panNumber = role == "Farmer" ? null : "PAN" + userId,
                         registrationNumber = role == "Farmer" ? null : "REG",
-                        classification = role is "Farmer" or "FactoryAdmin" ? "Food" : null,
+                        classification = role == "Farmer" ? "Food" : null,
                     },
                 }
             );
@@ -126,6 +163,10 @@ public sealed class OwnerOnboardingTests(ApprovalDatabase database)
             {
                 await Upload(owner, uri + "/documents", KycDocumentType.PanCertificate);
                 await Upload(owner, uri + "/documents", KycDocumentType.RegistrationCertificate);
+                var incomplete = await owner.PostAsync(uri + "/submit", null);
+                Assert.Equal(HttpStatusCode.BadRequest, incomplete.StatusCode);
+                Assert.Contains("Business.Unit", await incomplete.Content.ReadAsStringAsync());
+                continue;
             }
             Assert.Equal(
                 HttpStatusCode.NoContent,
@@ -184,30 +225,27 @@ public sealed class OwnerOnboardingTests(ApprovalDatabase database)
             Assert.True((await next.GetAsync($"/api/kyc/documents/{front}")).IsSuccessStatusCode);
             var transferred = await Review(next);
             Assert.Equal(3, transferred.GetProperty("history").GetArrayLength());
-            if (role == "Farmer")
-            {
-                await Decide(
-                    next,
-                    "personal",
-                    "reject",
-                    transferred.GetProperty("version").GetUInt32()
-                );
-                var locked = await Read(await owner.GetAsync("/api/kyc/me"));
-                Assert.Equal(
-                    "WaitingForPersonalApproval",
-                    locked.GetProperty("business").GetProperty("status").GetString()
-                );
-                Assert.Equal(
-                    HttpStatusCode.NoContent,
-                    (await owner.PostAsync(uri + "/submit", null)).StatusCode
-                );
-                await Decide(
-                    next,
-                    "personal",
-                    "approve",
-                    (await Review(next)).GetProperty("version").GetUInt32()
-                );
-            }
+            await Decide(
+                next,
+                "personal",
+                "reject",
+                transferred.GetProperty("version").GetUInt32()
+            );
+            var locked = await Read(await owner.GetAsync("/api/kyc/me"));
+            Assert.Equal(
+                "WaitingForPersonalApproval",
+                locked.GetProperty("business").GetProperty("status").GetString()
+            );
+            Assert.Equal(
+                HttpStatusCode.NoContent,
+                (await owner.PostAsync(uri + "/submit", null)).StatusCode
+            );
+            await Decide(
+                next,
+                "personal",
+                "approve",
+                (await Review(next)).GetProperty("version").GetUInt32()
+            );
             await Decide(
                 next,
                 "business",

@@ -30,7 +30,9 @@ public sealed class KycDraftIdentityTests
     [InlineData(OwnerId, null, "Collector", HttpStatusCode.Unauthorized)]
     [InlineData(OwnerId, " ", "Collector", HttpStatusCode.Unauthorized)]
     [InlineData(OwnerId, Email, "Farmer", HttpStatusCode.OK)]
-    [InlineData(OwnerId, Email, "Collector", HttpStatusCode.Forbidden)]
+    [InlineData(OwnerId, Email, "Collector", HttpStatusCode.OK)]
+    [InlineData(OwnerId, Email, "BusinessAccount", HttpStatusCode.OK)]
+    [InlineData(OwnerId, Email, "FactoryAdmin", HttpStatusCode.Forbidden)]
     public async Task SaveDraft_checks_identity_before_saving(
         string? subject, string? email, string? role, HttpStatusCode expected)
     {

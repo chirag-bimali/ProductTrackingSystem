@@ -1,22 +1,26 @@
+using PTS.Application.Abstractions.Persistence;
+using PTS.Application.Authorization;
 using PTS.Domain.Entities.Kyc;
 
 namespace PTS.Application.Features.Kyc.Policies;
 
-public static class KycApplicantRequirements
+// A collector is an eligible applicant with no business section.
+public sealed record KycApplicantRequirements(BusinessKind? Kind)
 {
-    public static BusinessKind? ForOwner(IEnumerable<string> roles)
+    public static async Task<KycApplicantRequirements?> ForUserAsync(
+        IUserRoleRepository assignments,
+        Guid userId,
+        CancellationToken ct
+    )
     {
-        var kinds = roles.Select(BusinessFor).Where(kind => kind.HasValue).Distinct().ToArray();
-        return kinds.Length == 1 ? kinds[0] : null;
-    }
-
-    private static BusinessKind? BusinessFor(string role) =>
-        role switch
+        var roles = await assignments.GetRoleNamesAsync(userId, ct);
+        var applicants = roles.Where(r => RoleGrants.Allows(r, Permissions.Kyc.Apply)).Distinct();
+        return applicants.ToArray() switch
         {
-            "Farmer" => BusinessKind.Farm,
-            "Retailer" => BusinessKind.Retail,
-            "Wholesaler" => BusinessKind.Wholesale,
-            "FactoryAdmin" => BusinessKind.Factory,
+            ["Farmer"] => new(BusinessKind.Farm),
+            ["BusinessAccount"] => new(BusinessKind.BusinessAccount),
+            ["Collector"] => new(Kind: null),
             _ => null,
         };
+    }
 }

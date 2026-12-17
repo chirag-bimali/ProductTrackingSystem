@@ -7,7 +7,8 @@ internal static class RoleGrants
         {
             "LocalAdmin" => permission is Permissions.LocalAdmin.Access or Permissions.Kyc.Approve or Permissions.Kyc.Locations or Permissions.Kyc.ReadFile,
             "Farmer" => permission is Permissions.Farmer.Access or Permissions.Kyc.Apply or Permissions.Kyc.Locations or Permissions.Kyc.ReadFile or Permissions.Kyc.Operate,
-            "FactoryAdmin" or "Wholesaler" or "Retailer" => permission is Permissions.Kyc.Apply or Permissions.Kyc.Locations or Permissions.Kyc.ReadFile or Permissions.Kyc.Operate,
+            "BusinessAccount" => permission is Permissions.Kyc.Apply or Permissions.Kyc.Locations or Permissions.Kyc.ReadFile or Permissions.Kyc.Operate,
+            "Collector" => permission is Permissions.Kyc.Apply or Permissions.Kyc.Locations or Permissions.Kyc.ReadFile,
             "SuperAdmin" => permission
                 is Permissions.SuperAdmin.Access
                     or Permissions.Users.Create

@@ -154,6 +154,26 @@ public class ApprovalDatabase : IAsyncLifetime
 
     public IServiceScope CreateScope() => host!.Services.CreateScope();
 
+    internal static async Task<HttpResponseMessage> UploadDocument(
+        HttpClient client,
+        string url,
+        KycDocumentType slot
+    )
+    {
+        using var form = new MultipartFormDataContent();
+        form.Add(new StringContent(slot.ToString()), "slot");
+        form.Add(
+            new ByteArrayContent(
+                Convert.FromBase64String(
+                    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+X2ZkAAAAASUVORK5CYII="
+                )
+            ),
+            "file",
+            "sample.png"
+        );
+        return await client.PostAsync(url, form);
+    }
+
     public async Task<ApproveKycCommand> NewPendingApplication()
     {
         using var scope = host!.Services.CreateScope();

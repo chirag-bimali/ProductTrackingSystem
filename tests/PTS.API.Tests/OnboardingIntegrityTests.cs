@@ -4,6 +4,7 @@ using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using PTS.Domain.Entities;
+using PTS.Domain.Entities.Identities;
 using PTS.Domain.Entities.Kyc;
 using PTS.Infrastructure.Persistence;
 using Xunit;
@@ -15,14 +16,9 @@ public sealed class OnboardingIntegrityTests(ApprovalDatabase database)
 {
     private sealed record Case(Guid User, Guid Id, Guid Personal, Guid Business);
 
-    private async Task<Case> CreateReadyDraft(
-        string citizenship,
-        BusinessKind kind = BusinessKind.Retail
-    )
+    private async Task<Case> CreateReadyDraft(string citizenship)
     {
-        var owner = await database.NewOwner(
-            kind == BusinessKind.Factory ? "FactoryAdmin" : "Retailer"
-        );
+        var owner = await database.NewOwner("Farmer");
         using var scope = database.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var p = new PersonalKycApplication(
@@ -33,8 +29,8 @@ public sealed class OnboardingIntegrityTests(ApprovalDatabase database)
             1,
             1
         );
-        var b = new BusinessKycApplication(kind);
-        b.Edit("Practice business", 1, 1, null, owner.ToString(), "REG", "Manufacturing");
+        var b = new BusinessKycApplication(BusinessKind.Farm);
+        b.Edit("Practice farm", 1, 1, null, null, null, "Ginger");
         var c = new KycCase(p.Id);
         c.Attach(b);
         db.AddRange(p, c);
@@ -44,8 +40,7 @@ public sealed class OnboardingIntegrityTests(ApprovalDatabase database)
                 KycDocumentType.CitizenshipFront,
                 KycDocumentType.CitizenshipBack,
                 KycDocumentType.PersonalPhoto,
-                KycDocumentType.PanCertificate,
-                KycDocumentType.RegistrationCertificate,
+                KycDocumentType.LandOwnership,
             }
         )
             db.Add(
@@ -126,8 +121,8 @@ public sealed class OnboardingIntegrityTests(ApprovalDatabase database)
     [PostgresFact]
     public async Task Invalid_first_upload_creates_no_case_and_removing_one_file_keeps_other_slots()
     {
-        using var owner = database.Client(await database.NewOwner("Retailer"));
-        using var other = database.Client(await database.NewOwner("Retailer"));
+        using var owner = database.Client(await database.NewOwner("BusinessAccount"));
+        using var other = database.Client(await database.NewOwner("BusinessAccount"));
         async Task<HttpResponseMessage> Upload(string path, string slot, byte[] bytes)
         {
             using var body = new MultipartFormDataContent();
@@ -170,15 +165,13 @@ public sealed class OnboardingIntegrityTests(ApprovalDatabase database)
             .CountAsync();
         await seeder.SeedAsync();
         await seeder.SeedAsync();
-        foreach (
-            var name in new[] { "Farmer", "Wholesaler", "Retailer", "FactoryAdmin", "Collector" }
-        )
+        foreach (var name in new[] { "Farmer", "BusinessAccount", "FactoryAdmin", "Collector" })
             Assert.Equal(1, await db.Roles.CountAsync(r => r.NameEn == name));
         Assert.Equal(
             assignmentsBefore,
             await db.Set<PTS.Domain.Entities.Identities.UserRole>().CountAsync()
         );
-        foreach (var role in new[] { "Collector", "Customer" })
+        foreach (var role in new[] { "FactoryAdmin", "Wholesaler", "Retailer", "Customer" })
         {
             using var client = database.Client(await database.NewOwner(role));
             Assert.Equal(
@@ -202,12 +195,18 @@ public sealed class OnboardingIntegrityTests(ApprovalDatabase database)
                 (await client.GetAsync("/api/kycreview/queue")).StatusCode
             );
         }
+        using var reviewer = database.Client(database.Reviewer);
+        Assert.Equal(HttpStatusCode.Forbidden, (await reviewer.GetAsync("/api/kyc/me")).StatusCode);
+        Assert.Equal(
+            HttpStatusCode.Forbidden,
+            (await reviewer.PostAsJsonAsync("/api/kyc/drafts", new { })).StatusCode
+        );
     }
 
     [PostgresFact]
     public async Task Concurrent_first_saves_and_discard_preserve_one_personal_draft()
     {
-        using var owner = database.Client(await database.NewOwner("Wholesaler"));
+        using var owner = database.Client(await database.NewOwner("BusinessAccount"));
         Task<HttpResponseMessage> Save() =>
             owner.PostAsJsonAsync(
                 "/api/kyc/drafts",
@@ -312,19 +311,22 @@ public sealed class OnboardingIntegrityTests(ApprovalDatabase database)
     }
 
     [PostgresFact]
-    public async Task Factory_approval_rolls_back_on_write_failure_and_links_existing_factory_on_retry()
+    public async Task Retrying_a_legacy_factory_review_does_not_grant_business_account_access()
     {
-        var c = await CreateReadyDraft(Guid.NewGuid().ToString(), BusinessKind.Factory);
-        using var owner = database.Client(c.User);
-        using var admin = database.Client(database.Reviewer);
-        (await owner.PostAsync($"/api/kyc/cases/{c.Id}/submit", null)).EnsureSuccessStatusCode();
-        Assert.Equal(
-            HttpStatusCode.NoContent,
-            await Decide(admin, c, false, true, await Version(admin, c))
-        );
-        var version = await Version(admin, c);
         using var scope = database.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        // This case was submitted before Factory Admin stopped being an owner sign-up.
+        var user = await database.NewOwner("FactoryAdmin");
+        var personal = new PersonalKycApplication(user);
+        var business = new BusinessKycApplication(BusinessKind.Factory);
+        business.Edit("Maya", 1, 1, null, user.ToString(), "REG", "Manufacturing");
+        var legacy = new KycCase(personal.Id);
+        legacy.Attach(business);
+        var now = DateTime.UtcNow;
+        personal.SubmitForReview(now);
+        business.Submit(now, false, false);
+        legacy.RouteForReview(1, now);
+        var c = new Case(user, legacy.Id, personal.Id, business.Id);
         var location = new Location(1, 1);
         var factory = new Factory(
             "Maya",
@@ -336,8 +338,15 @@ public sealed class OnboardingIntegrityTests(ApprovalDatabase database)
             location.Id,
             c.User
         );
-        db.AddRange(location, factory);
+        db.AddRange(personal, legacy, location, factory);
         await db.SaveChangesAsync();
+        using var owner = database.Client(c.User);
+        using var admin = database.Client(database.Reviewer);
+        Assert.Equal(
+            HttpStatusCode.NoContent,
+            await Decide(admin, c, false, true, await Version(admin, c))
+        );
+        var version = await Version(admin, c);
         // This fixture owns a disposable database used only by this test class.
         await db.Database.ExecuteSqlRawAsync(
             """ALTER TABLE "ApprovedBusinesses" ADD CONSTRAINT fail_test_insert CHECK (false) NOT VALID"""
@@ -363,11 +372,24 @@ public sealed class OnboardingIntegrityTests(ApprovalDatabase database)
         Assert.Equal(HttpStatusCode.NoContent, await Decide(admin, c, true, true, version));
         Assert.Equal(HttpStatusCode.Conflict, await Decide(admin, c, true, true, version));
         Assert.Equal(
-            factory.Id,
-            (await Data(await owner.GetAsync("/api/kyc/business")))
-                .GetProperty("factoryId")
-                .GetGuid()
+            HttpStatusCode.Forbidden,
+            (await owner.GetAsync("/api/kyc/business")).StatusCode
         );
-        Assert.Equal(1, await db.Factories.CountAsync(f => f.FactoryAdminId == c.User));
+        Assert.Equal(HttpStatusCode.Forbidden, (await owner.GetAsync("/api/kyc/me")).StatusCode);
+        Assert.Equal(
+            factory.Id,
+            (await db.ApprovedBusinesses.SingleAsync(b => b.OwnerId == user)).FactoryId
+        );
+
+        // A later assignment must not turn a past factory approval into a Business Account result.
+        await new PTS.Infrastructure.Persistence.Seedings.Seeders.RoleSeeder(db).SeedAsync();
+        var account = await db.Roles.SingleAsync(r => r.NameEn == "BusinessAccount");
+        db.Add(new UserRole(user, account.Id));
+        await db.SaveChangesAsync();
+        Assert.Equal(
+            HttpStatusCode.Forbidden,
+            (await owner.GetAsync("/api/kyc/business")).StatusCode
+        );
+        Assert.Equal(HttpStatusCode.NotFound, (await owner.GetAsync("/api/kyc/me")).StatusCode);
     }
 }

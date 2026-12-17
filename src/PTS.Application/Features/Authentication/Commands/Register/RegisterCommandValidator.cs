@@ -3,24 +3,11 @@ using Microsoft.Extensions.Localization;
 using PTS.Application.Abstractions.Persistence;
 using PTS.Application.Common.Localization.Roles;
 using PTS.Application.Common.Localization.Users;
-using PTS.Application.Features.Authentication.Commands.Register;
 
-// using PTS.Domain.Constants;
-
-namespace PTS.Application.Features.Authorization.Command.Register;
+namespace PTS.Application.Features.Authentication.Commands.Register;
 
 public class RegisterCommandValidator : AbstractValidator<RegisterCommand>
 {
-    private static readonly string[] AllowedRoles =
-    [
-        "Farmer",
-        "FactoryAdmin",
-        "Retailer",
-        "Wholesaler",
-        "SystemAdmin",
-        "Collector",
-    ];
-
     public RegisterCommandValidator(
         IUserRepository users,
         IStringLocalizer<RoleResource> roleLocalizer,
@@ -72,7 +59,7 @@ public class RegisterCommandValidator : AbstractValidator<RegisterCommand>
         RuleFor(x => x.Role)
             .NotEmpty()
             .WithMessage(roleLocalizer["RoleRequired"])
-            .Must(role => AllowedRoles.Contains(role, StringComparer.OrdinalIgnoreCase))
+            .Must(role => role is "BusinessAccount" or "Farmer" or "Collector")
             .WithMessage(role => roleLocalizer["RoleNotAllowed", role.Role]);
     }
 }

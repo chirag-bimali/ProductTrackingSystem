@@ -49,6 +49,9 @@ public static class BusinessKycRequirements
             );
         else
         {
+            // The legacy certificate-only form cannot establish a Business Account's first unit.
+            if (b.Kind == BusinessKind.BusinessAccount)
+                errors["Business.Unit"] = ["Register the first Business Unit before submitting."];
             Require(
                 !string.IsNullOrWhiteSpace(b.PanNumber),
                 "Business.PanNumber",

@@ -6,7 +6,6 @@ using PTS.Application.Abstractions.Persistence;
 using PTS.Application.Common.Response;
 using PTS.Application.Features.Kyc;
 using PTS.Application.Features.Kyc.Commands.SubmitKyc;
-using PTS.Application.Features.Kyc.Policies;
 using PTS.Domain.Entities.Kyc;
 
 namespace PTS.Infrastructure.Persistence.Repositories;
@@ -25,29 +24,21 @@ public sealed class KycSubmissionRepository(
     {
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
 
-        var locked = await db.LockOwnedApplicationAsync(ownerId, caseId, ct);
+        var locked = await db.LockOwnedApplicationAsync(assignments, ownerId, caseId, ct);
 
-        if (!locked.TryGetValue(out var personal, out var error))
+        if (!locked.TryGetValue(out var owned, out var error))
             return error;
 
-        var kycCase = await db
-            .KycCases.Include(c => c.Business)
-            .SingleAsync(c => c.Id == caseId, ct);
-        var business = kycCase.Business!;
-        if (
-            business.Kind
-            != KycApplicantRequirements.ForOwner(await assignments.GetRoleNamesAsync(ownerId, ct))
-        )
-            return Error.Forbidden(
-                "kyc.owner_role",
-                "Business type must match the assigned owner role."
-            );
+        var (personal, kycCase) = owned;
         var initial =
             personal.Status == KycApplicationStatus.Draft
-            && business.Status == KycApplicationStatus.Draft;
+            && kycCase.Business?.Status is null or KycApplicationStatus.Draft;
         var submitPersonal = initial || personal.Status == KycApplicationStatus.Rejected;
-        var submitBusiness = initial || business.Status == KycApplicationStatus.Rejected;
-        if (!submitPersonal && !submitBusiness)
+        var business =
+            initial || kycCase.Business?.Status == KycApplicationStatus.Rejected
+                ? kycCase.Business
+                : null;
+        if (!submitPersonal && business is null)
             return Unit.Value;
 
         var slots = await db
@@ -68,7 +59,7 @@ public sealed class KycSubmissionRepository(
             foreach (var pair in validation.ToDictionary())
                 errors[pair.Key] = pair.Value;
         }
-        if (submitBusiness)
+        if (business != null)
         {
             var addressValid = await db.Wards.AnyAsync(
                 w => w.Id == business.WardId && w.MunicipalityId == business.MunicipalityId,
@@ -85,7 +76,7 @@ public sealed class KycSubmissionRepository(
             );
 
         var now = DateTime.UtcNow;
-        if (submitBusiness)
+        if (business != null)
         {
             var municipality = business.MunicipalityId!.Value;
             var transferred =
@@ -95,6 +86,8 @@ public sealed class KycSubmissionRepository(
             kycCase.RouteForReview(municipality, now);
             personal.Touch(now); // One concurrency token covers both sections and their assignment.
         }
+        else if (kycCase.Business == null)
+            kycCase.RouteForReview(personal.ResidentialMunicipalityId!.Value, now);
         if (submitPersonal)
             personal.SubmitForReview(now);
 

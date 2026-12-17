@@ -13,30 +13,54 @@ namespace PTS.Infrastructure.Persistence.Repositories;
 public sealed class KycDraftRepository(AppDbContext db, IUserRoleRepository assignments)
     : IKycDraftRepository
 {
-    public Task<string?> GetOwnedDocumentKeyAsync(
+    private sealed class ApplicantCase
+    {
+        public required PersonalKycApplication Personal { get; init; }
+        public KycCase? Case { get; init; }
+    }
+
+    private IQueryable<ApplicantCase> ForApplicant(Guid ownerId, BusinessKind? kind) =>
+        from p in db.PersonalKycApplications.AsNoTracking()
+        join candidate in db.KycCases on p.Id equals candidate.PersonalKycApplicationId into cases
+        from c in cases.DefaultIfEmpty()
+        where
+            p.UserId == ownerId
+            && (
+                c == null
+                    ? p.Status == KycApplicationStatus.Draft
+                    : (BusinessKind?)c.Business!.Kind == kind
+            )
+        select new ApplicantCase { Personal = p, Case = c };
+
+    public async Task<string?> GetOwnedDocumentKeyAsync(
         Guid ownerId,
         Guid documentId,
         CancellationToken ct
-    ) =>
-        (
+    )
+    {
+        var applicant = await KycApplicantRequirements.ForUserAsync(assignments, ownerId, ct);
+        if (applicant == null)
+            return null;
+        return await (
             from d in db.KycDocuments
-            join p in db.PersonalKycApplications on d.PersonalKycApplicationId equals p.Id
-            where d.Id == documentId && p.UserId == ownerId
+            join row in ForApplicant(ownerId, applicant.Kind)
+                on d.PersonalKycApplicationId equals row.Personal.Id
+            where d.Id == documentId
             select d.FileReference
         ).SingleOrDefaultAsync(ct);
+    }
 
-    public Task<MyKycDraft?> GetOwnerDraftAsync(Guid ownerId, CancellationToken ct) =>
-        (
-            from p in db.PersonalKycApplications.AsNoTracking()
-            join candidate in db.KycCases
-                on p.Id equals candidate.PersonalKycApplicationId
-                into cases
-            from c in cases.DefaultIfEmpty()
-            where
-                p.UserId == ownerId
-                && (c.Business != null || p.Status == KycApplicationStatus.Draft)
+    public async Task<MyKycDraft?> GetOwnerDraftAsync(Guid ownerId, CancellationToken ct)
+    {
+        var applicant = await KycApplicantRequirements.ForUserAsync(assignments, ownerId, ct);
+        if (applicant == null)
+            return null;
+        return await (
+            from row in ForApplicant(ownerId, applicant.Kind)
+            let p = row.Personal
+            let c = row.Case
             select new MyKycDraft(
-                c.Business == null ? null : c.Id,
+                c == null ? null : c.Id,
                 p.Id,
                 p.Status.ToString(),
                 p.LegalName,
@@ -54,7 +78,9 @@ public sealed class KycDraftRepository(AppDbContext db, IUserRoleRepository assi
                     ))
                     .ToList(),
                 p.Status == KycApplicationStatus.Rejected
-                || c.Business.Status == KycApplicationStatus.Rejected
+                || c != null
+                    && c.Business != null
+                    && c.Business.Status == KycApplicationStatus.Rejected
                     ? db
                         .KycReviewHistory.Where(h =>
                             h.PersonalKycApplicationId == p.Id
@@ -64,9 +90,10 @@ public sealed class KycDraftRepository(AppDbContext db, IUserRoleRepository assi
                         .Select(h => h.Reason)
                         .FirstOrDefault()
                     : null,
-                c.Business == null ? null : BusinessDetails.From(c.Business)
+                c == null || c.Business == null ? null : BusinessDetails.From(c.Business)
             )
         ).SingleOrDefaultAsync(ct);
+    }
 
     public async Task<Result<SavedKycDraft>> CreateOwnerDraftAsync(
         Guid ownerId,
@@ -83,11 +110,9 @@ public sealed class KycDraftRepository(AppDbContext db, IUserRoleRepository assi
             $"SELECT 1 FROM \"Users\" WHERE \"Id\" = {ownerId} FOR UPDATE",
             ct
         );
-        var kind = KycApplicantRequirements.ForOwner(
-            await assignments.GetRoleNamesAsync(ownerId, ct)
-        );
-        if (kind == null)
-            return Error.Forbidden("kyc.owner_role", "One eligible business role is required.");
+        var applicant = await KycApplicantRequirements.ForUserAsync(assignments, ownerId, ct);
+        if (applicant is null || applicant.Kind is null && draft.Business != null)
+            return KycApplicationLock.WrongAccount;
 
         var personal = await db.PersonalKycApplications.SingleOrDefaultAsync(
             p => p.UserId == ownerId,
@@ -101,25 +126,27 @@ public sealed class KycDraftRepository(AppDbContext db, IUserRoleRepository assi
         var c = await db
             .KycCases.Include(c => c.Business)
             .SingleOrDefaultAsync(c => c.PersonalKycApplicationId == personal.Id, ct);
-        if (c?.Business is not null)
+        if (c != null)
         {
-            if (c.Business.Kind != kind || c.Business.Status != KycApplicationStatus.Draft)
+            if (c.Business?.Kind != applicant.Kind)
+                return KycApplicationLock.WrongAccount;
+            if (personal.Status != KycApplicationStatus.Draft || c.SubmittedAt != null)
                 return KycApplicationLock.NotEditable;
-            return new SavedKycDraft(c.Id, personal.Id, c.Business.Id);
+            return new SavedKycDraft(c.Id, personal.Id, c.BusinessKycApplicationId);
         }
         if (personal.Status != KycApplicationStatus.Draft)
             return Error.Conflict(
                 "kyc.legacy_case",
                 "A previous personal review cannot be submitted as a new business draft."
             );
-        if (c == null)
+        c = new KycCase(personal.Id);
+        db.KycCases.Add(c);
+        if (applicant.Kind is { } kind)
         {
-            c = new KycCase(personal.Id);
-            db.KycCases.Add(c);
+            var business = new BusinessKycApplication(kind);
+            c.Attach(business);
+            db.BusinessKycApplications.Add(business);
         }
-        var business = new BusinessKycApplication(kind.Value);
-        c.Attach(business);
-        db.BusinessKycApplications.Add(business);
         var result = await SaveAsync(personal, c, draft, ct);
         if (result.IsSuccess && transaction != null)
             await transaction.CommitAsync(ct);
@@ -134,19 +161,10 @@ public sealed class KycDraftRepository(AppDbContext db, IUserRoleRepository assi
     )
     {
         await using var tx = await db.Database.BeginTransactionAsync(ct);
-        var locked = await db.LockOwnedApplicationAsync(ownerId, caseId, ct);
-        if (!locked.TryGetValue(out var p, out var error))
+        var locked = await db.LockOwnedApplicationAsync(assignments, ownerId, caseId, ct);
+        if (!locked.TryGetValue(out var owned, out var error))
             return error;
-        var c = await db.KycCases.Include(c => c.Business).SingleAsync(c => c.Id == caseId, ct);
-        if (
-            c.Business!.Kind
-            != KycApplicantRequirements.ForOwner(await assignments.GetRoleNamesAsync(ownerId, ct))
-        )
-            return Error.Forbidden(
-                "kyc.owner_role",
-                "Business type must match the assigned owner role."
-            );
-        var result = await SaveAsync(p, c, draft, ct);
+        var result = await SaveAsync(owned.Personal, owned.Case, draft, ct);
         if (result.IsSuccess)
             await tx.CommitAsync(ct);
         return result;
@@ -159,7 +177,9 @@ public sealed class KycDraftRepository(AppDbContext db, IUserRoleRepository assi
         CancellationToken ct
     )
     {
-        var business = c.Business!;
+        var business = c.Business;
+        if (draft.Business != null && business == null)
+            return KycApplicationLock.WrongAccount;
         bool editsPersonal =
             draft.ReplacePersonal
             || draft.Business == null
@@ -173,7 +193,7 @@ public sealed class KycDraftRepository(AppDbContext db, IUserRoleRepository assi
             editsPersonal
                 && p.Status is not (KycApplicationStatus.Draft or KycApplicationStatus.Rejected)
             || draft.Business != null
-                && business.Status
+                && business?.Status
                     is not (KycApplicationStatus.Draft or KycApplicationStatus.Rejected)
         )
             return KycApplicationLock.NotEditable;
@@ -197,7 +217,7 @@ public sealed class KycDraftRepository(AppDbContext db, IUserRoleRepository assi
                 draft.ResidentialAddressLine,
                 draft.ReplacePersonal
             );
-        if (draft.Business is { } b)
+        if (draft.Business is { } b && business != null)
         {
             if (
                 business.Kind == BusinessKind.Farm
@@ -221,7 +241,7 @@ public sealed class KycDraftRepository(AppDbContext db, IUserRoleRepository assi
             );
         }
         await db.SaveChangesAsync(ct);
-        return new SavedKycDraft(c.Id, p.Id, business.Id);
+        return new SavedKycDraft(c.Id, p.Id, c.BusinessKycApplicationId);
     }
 
     private async Task<bool> ValidAddressAsync(
@@ -235,11 +255,13 @@ public sealed class KycDraftRepository(AppDbContext db, IUserRoleRepository assi
     public async Task<Result<Unit>> DiscardAsync(Guid ownerId, Guid caseId, CancellationToken ct)
     {
         await using var tx = await db.Database.BeginTransactionAsync(ct);
-        var locked = await db.LockOwnedApplicationAsync(ownerId, caseId, ct);
-        if (!locked.TryGetValue(out var personal, out var error))
+        var locked = await db.LockOwnedApplicationAsync(assignments, ownerId, caseId, ct);
+        if (!locked.TryGetValue(out var owned, out var error))
             return error;
-        var c = await db.KycCases.Include(c => c.Business).SingleAsync(c => c.Id == caseId, ct);
-        if (c.SubmittedAt != null || c.Business!.Status != KycApplicationStatus.Draft)
+        var (personal, c) = owned;
+        if (c.Business is null)
+            return KycApplicationLock.WrongAccount;
+        if (c.SubmittedAt != null || c.Business.Status != KycApplicationStatus.Draft)
             return KycApplicationLock.NotEditable;
         await db
             .KycDocuments.Where(d =>

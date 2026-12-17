@@ -6,6 +6,9 @@ public enum BusinessKind
     Retail,
     Wholesale,
     Factory,
+
+    // Keep the earlier values distinct from an application with no unit type selected at sign-up.
+    BusinessAccount,
 }
 
 public sealed class BusinessKycApplication

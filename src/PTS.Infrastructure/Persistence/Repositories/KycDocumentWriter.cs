@@ -13,6 +13,7 @@ namespace PTS.Infrastructure.Persistence.Repositories;
 
 public sealed class KycDocumentWriter(
     AppDbContext db,
+    IUserRoleRepository assignments,
     IPrivateFileStore files,
     IKycDraftRepository drafts,
     ILogger<KycDocumentWriter> logger
@@ -34,21 +35,21 @@ public sealed class KycDocumentWriter(
             caseId = saved.CaseId;
         }
         // Serialize slot updates and keep the application editable until the new reference commits.
-        var editable = await db.LockOwnedApplicationAsync(ownerId, caseId.Value, ct);
-        if (!editable.TryGetValue(out var personal, out var editError))
+        var editable = await db.LockOwnedApplicationAsync(assignments, ownerId, caseId.Value, ct);
+        if (!editable.TryGetValue(out var owned, out var editError))
             return editError;
 
-        var business = await db
-            .KycCases.Where(c => c.Id == caseId)
-            .Select(c => c.Business!)
-            .SingleAsync(ct);
-        if (!BusinessKycRequirements.Allows(business.Kind, command.Slot))
+        var personal = owned.Personal;
+        var business = owned.Case.Business;
+        var personalSlot = command.Slot <= KycDocumentType.PersonalPhoto;
+        if (!personalSlot && business is null)
+            return KycApplicationLock.WrongAccount;
+        if (business != null && !BusinessKycRequirements.Allows(business.Kind, command.Slot))
             return Error.Validation(
                 "kyc.invalid_slot",
                 "This document does not belong to the owner's business type."
             );
-        var status =
-            command.Slot <= KycDocumentType.PersonalPhoto ? personal.Status : business.Status;
+        var status = personalSlot ? personal.Status : business?.Status;
         if (status is not (KycApplicationStatus.Draft or KycApplicationStatus.Rejected))
             return KycApplicationLock.NotEditable;
 
@@ -83,8 +84,7 @@ public sealed class KycDocumentWriter(
 
         if (document is null)
         {
-            var businessId =
-                command.Slot > KycDocumentType.PersonalPhoto ? (Guid?)business.Id : null;
+            var businessId = personalSlot ? null : owned.Case.BusinessKycApplicationId;
             document = new KycDocument(personal.Id, command.Slot, reference, businessId);
             db.KycDocuments.Add(document);
         }
@@ -131,23 +131,20 @@ public sealed class KycDocumentWriter(
     )
     {
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
-        var editable = await db.LockOwnedApplicationAsync(ownerId, caseId, ct);
-        if (!editable.TryGetValue(out var personal, out var error))
+        var editable = await db.LockOwnedApplicationAsync(assignments, ownerId, caseId, ct);
+        if (!editable.TryGetValue(out var owned, out var error))
             return error;
 
         var document = await db.KycDocuments.SingleOrDefaultAsync(
-            d => d.PersonalKycApplicationId == personal.Id && d.Id == documentId,
+            d => d.PersonalKycApplicationId == owned.Personal.Id && d.Id == documentId,
             ct
         );
         if (document == null)
             return Error.NotFound("kyc.document_not_found", "The KYC document was not found.");
         var status =
-            document.DocumentType <= KycDocumentType.PersonalPhoto
-                ? personal.Status
-                : await db
-                    .KycCases.Where(c => c.Id == caseId)
-                    .Select(c => c.Business!.Status)
-                    .SingleAsync(ct);
+            document.BusinessKycApplicationId == null
+                ? owned.Personal.Status
+                : owned.Case.Business?.Status;
         if (status is not (KycApplicationStatus.Draft or KycApplicationStatus.Rejected))
             return KycApplicationLock.NotEditable;
         db.KycDocuments.Remove(document);
