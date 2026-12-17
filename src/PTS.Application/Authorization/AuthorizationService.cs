@@ -35,7 +35,7 @@ internal sealed class AuthorizationService(
         {
             var roles = await assignments.GetRoleNamesAsync(actor.Id, ct);
 
-            if (!roles.Any(role => RoleGrants.Allows(role, access.Permission!)))
+            if (!RoleGrants.Allows(roles, access.Permission!))
                 return Denied();
 
             if (access.Policy is null)

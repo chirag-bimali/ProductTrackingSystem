@@ -44,7 +44,11 @@ internal static class KycApplicationLock
             .KycCases.Include(c => c.Business)
             .SingleAsync(c => c.Id == caseId, ct);
         var applicant = await KycApplicantRequirements.ForUserAsync(assignments, ownerId, ct);
-        if (applicant is null || current.Business?.Kind != applicant.Kind)
+        if (
+            applicant is null
+            || !applicant.CanResume(personal)
+            || current.Business?.Kind != applicant.Kind
+        )
             return WrongAccount;
         return (personal, current);
     }

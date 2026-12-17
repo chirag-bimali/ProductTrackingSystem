@@ -5,17 +5,16 @@ using PTS.Domain.Entities.Identities;
 
 namespace PTS.Infrastructure.Persistence.Repositories;
 
-public class UserRepository : Repository<User>, IUserRepository
+public class UserRepository(AppDbContext db, IUnitOfWork unitOfWork)
+    : Repository<User>(db),
+        IUserRepository
 {
-    public UserRepository(AppDbContext db)
-        : base(db) { }
-
     public async Task<RegistrationConflict?> RegisterAsync(User user, CancellationToken ct)
     {
         Db.Users.Add(user);
         try
         {
-            await Db.SaveChangesAsync(ct);
+            await unitOfWork.SaveChangesAsync(ct);
             return null;
         }
         // Another registration can commit after the availability checks.
@@ -34,11 +33,12 @@ public class UserRepository : Repository<User>, IUserRepository
         }
     }
 
+    // Older accounts were not always normalized before being stored.
     public Task<bool> EmailExistsAsync(string email, CancellationToken ct = default) =>
-        Db.Users.AnyAsync(u => u.Email == email.Trim().ToLowerInvariant(), ct);
+        Db.Users.AnyAsync(u => u.Email.Trim().ToLower() == email.Trim().ToLowerInvariant(), ct);
 
     public Task<bool> ContactExistsAsync(string contact, CancellationToken ct = default) =>
-        Db.Users.AnyAsync(u => u.Contact == contact.Trim(), ct);
+        Db.Users.AnyAsync(u => u.Contact.Trim() == contact.Trim(), ct);
 
     public Task<User?> GetByEmailAsync(string email, CancellationToken ct = default)
     {

@@ -18,10 +18,10 @@ public sealed class OpenKycDocumentQueryHandler(
     public async Task<Result<Stream>> Handle(OpenKycDocumentQuery query, CancellationToken ct)
     {
         var roles = await assignments.GetRoleNamesAsync(user.Id, ct);
-        var key = roles.Any(r => RoleGrants.Allows(r, Permissions.Kyc.Apply))
+        var key = RoleGrants.Allows(roles, Permissions.Kyc.Apply)
             ? await repository.GetOwnedDocumentKeyAsync(user.Id, query.DocumentId, ct)
             : null;
-        if (key is null && roles.Any(r => RoleGrants.Allows(r, Permissions.Kyc.Approve)))
+        if (key is null && RoleGrants.Allows(roles, Permissions.Kyc.Approve))
             key = await reviews.GetReviewDocumentKeyAsync(user.Id, query.DocumentId, ct);
 
         if (key is not null && files.OpenRead(key) is { } stream)

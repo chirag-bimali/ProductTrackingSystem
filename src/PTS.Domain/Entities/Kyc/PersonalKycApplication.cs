@@ -1,9 +1,19 @@
 namespace PTS.Domain.Entities.Kyc;
 
+public enum KycApplicantPath
+{
+    Farmer,
+    BusinessAccount,
+    Collector,
+}
+
 public class PersonalKycApplication
 {
     public Guid Id { get; private set; }
     public Guid UserId { get; private set; }
+
+    // Survives business draft discard. Applications from before account paths have no value.
+    public KycApplicantPath? ApplicantPath { get; private set; }
     public KycApplicationStatus Status { get; private set; }
     public uint Version { get; private set; }
 
@@ -57,11 +67,13 @@ public class PersonalKycApplication
         string? citizenshipNumber = null,
         int? residentialMunicipalityId = null,
         int? residentialWardId = null,
-        string? residentialAddressLine = null
+        string? residentialAddressLine = null,
+        KycApplicantPath? applicantPath = null
     )
     {
         Id = Guid.NewGuid();
         UserId = userId;
+        ApplicantPath = applicantPath;
         Status = KycApplicationStatus.Draft;
         CreatedAt = DateTime.UtcNow;
         ApplyDraftDetails(

@@ -34,11 +34,11 @@ public sealed class KycSubmissionRepository(
             personal.Status == KycApplicationStatus.Draft
             && kycCase.Business?.Status is null or KycApplicationStatus.Draft;
         var submitPersonal = initial || personal.Status == KycApplicationStatus.Rejected;
-        var business =
+        var businessToSubmit =
             initial || kycCase.Business?.Status == KycApplicationStatus.Rejected
                 ? kycCase.Business
                 : null;
-        if (!submitPersonal && business is null)
+        if (!submitPersonal && businessToSubmit is null)
             return Unit.Value;
 
         var slots = await db
@@ -59,13 +59,17 @@ public sealed class KycSubmissionRepository(
             foreach (var pair in validation.ToDictionary())
                 errors[pair.Key] = pair.Value;
         }
-        if (business != null)
+        if (businessToSubmit != null)
         {
             var addressValid = await db.Wards.AnyAsync(
-                w => w.Id == business.WardId && w.MunicipalityId == business.MunicipalityId,
+                w =>
+                    w.Id == businessToSubmit.WardId
+                    && w.MunicipalityId == businessToSubmit.MunicipalityId,
                 ct
             );
-            foreach (var pair in BusinessKycRequirements.Missing(business, slots, addressValid))
+            foreach (
+                var pair in BusinessKycRequirements.Missing(businessToSubmit, slots, addressValid)
+            )
                 errors[pair.Key] = pair.Value;
         }
         if (errors.Count != 0)
@@ -76,13 +80,17 @@ public sealed class KycSubmissionRepository(
             );
 
         var now = DateTime.UtcNow;
-        if (business != null)
+        if (businessToSubmit != null)
         {
-            var municipality = business.MunicipalityId!.Value;
+            var municipality = businessToSubmit.MunicipalityId!.Value;
             var transferred =
                 kycCase.ReviewMunicipalityId != null
                 && kycCase.ReviewMunicipalityId != municipality;
-            business.Submit(now, personal.Status == KycApplicationStatus.Approved, transferred);
+            businessToSubmit.Submit(
+                now,
+                personal.Status == KycApplicationStatus.Approved,
+                transferred
+            );
             kycCase.RouteForReview(municipality, now);
             personal.Touch(now); // One concurrency token covers both sections and their assignment.
         }

@@ -1,5 +1,4 @@
 using Microsoft.EntityFrameworkCore;
-using PTS.Application.Common.Abstractions.Security;
 using PTS.Domain.Entities.Identities;
 
 namespace PTS.Infrastructure.Persistence.Seedings.Seeders;
@@ -17,21 +16,24 @@ public class RoleSeeder(AppDbContext _db) : ISeeder
         ("Collector", "संग्रहकर्ता"),
     ];
 
+    public void Seed()
+    {
+        AddMissing(_db.Roles.Select(r => r.NameEn).ToHashSet());
+        _db.SaveChanges();
+    }
+
     public async Task SeedAsync(CancellationToken ct = default)
     {
-        var seedRoleNameEns = Roles.Select(r => r.NameEn).ToList();
+        AddMissing(await _db.Roles.Select(r => r.NameEn).ToHashSetAsync(ct));
+        await _db.SaveChangesAsync(ct);
+    }
 
-        var existingNameEns = await _db
-            .Roles.Where(r => seedRoleNameEns.Contains(r.NameEn))
-            .Select(r => r.NameEn)
-            .ToListAsync(ct);
-
+    private void AddMissing(HashSet<string> existingNameEns)
+    {
         foreach (var (nameEn, nameNp) in Roles)
         {
             if (!existingNameEns.Contains(nameEn))
                 _db.Roles.Add(new Role(nameEn, nameNp));
         }
-
-        await _db.SaveChangesAsync(ct);
     }
 }

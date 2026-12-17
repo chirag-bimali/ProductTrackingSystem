@@ -134,21 +134,31 @@ public class ApprovalDatabase : IAsyncLifetime
         else
             Assert.True(await db.Database.EnsureCreatedAsync());
 
-        var local = new Role("LocalAdmin", "Local");
-        var admin = new Role("SuperAdmin", "Super");
+        var local = await db.Roles.SingleAsync(r => r.NameEn == "LocalAdmin");
+        var admin = await db.Roles.SingleAsync(r => r.NameEn == "SuperAdmin");
         var first = NewUser();
         var second = NewUser();
         var third = NewUser();
         Reviewer = first.Id;
         OtherMunicipality = second.Id;
         SuperAdmin = third.Id;
-        db.AddRange(new Province(1, "Province", "Province"), new District(1, 1, "District", "District"),
-            new Municipality(1, 1, 1, "First", "First"), new Municipality(2, 1, 1, "Second", "Second"),
-            new Ward(1,1,1), new Ward(2,2,1), local, admin, first, second, third,
-            new UserRole(Reviewer, local.Id), new UserRole(OtherMunicipality, local.Id), new UserRole(SuperAdmin, admin.Id),
+        db.AddRange(
+            new Province(1, "Province", "Province"),
+            new District(1, 1, "District", "District"),
+            new Municipality(1, 1, 1, "First", "First"),
+            new Municipality(2, 1, 1, "Second", "Second"),
+            new Ward(1, 1, 1),
+            new Ward(2, 2, 1),
+            first,
+            second,
+            third,
+            new UserRole(Reviewer, local.Id),
+            new UserRole(OtherMunicipality, local.Id),
+            new UserRole(SuperAdmin, admin.Id),
             new LocalAdmin { UserId = Reviewer, MunicipalityId = 1 },
             new LocalAdmin { UserId = OtherMunicipality, MunicipalityId = 2 },
-            new LocalAdmin { UserId = SuperAdmin, MunicipalityId = 1 });
+            new LocalAdmin { UserId = SuperAdmin, MunicipalityId = 1 }
+        );
         await db.SaveChangesAsync();
     }
 

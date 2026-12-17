@@ -204,6 +204,48 @@ public sealed class OnboardingIntegrityTests(ApprovalDatabase database)
     }
 
     [PostgresFact]
+    public async Task An_applicant_with_a_local_admin_assignment_cannot_review_or_read_review_files()
+    {
+        var c = await CreateReadyDraft(Guid.NewGuid().ToString());
+        using var owner = database.Client(c.User);
+        var uri = $"/api/kyc/cases/{c.Id}";
+        var file = await Data(
+            await ApprovalDatabase.UploadDocument(
+                owner,
+                uri + "/documents",
+                KycDocumentType.CitizenshipFront
+            )
+        );
+        var document = file.GetProperty("document").GetProperty("documentId").GetGuid();
+        var link = $"/api/kyc/documents/{document}";
+        (await owner.PostAsync(uri + "/submit", null)).EnsureSuccessStatusCode();
+
+        var reviewerId = await database.NewOwner("LocalAdmin");
+        using var scope = database.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        db.Add(new LocalAdmin { UserId = reviewerId, MunicipalityId = 1 });
+        await db.SaveChangesAsync();
+        using var reviewer = database.Client(reviewerId);
+        var version = await Version(reviewer, c);
+        Assert.Equal(HttpStatusCode.OK, (await reviewer.GetAsync(link)).StatusCode);
+
+        var collector = await db.Roles.SingleAsync(r => r.NameEn == "Collector");
+        db.Add(new UserRole(reviewerId, collector.Id));
+        await db.SaveChangesAsync();
+
+        Assert.Equal(
+            HttpStatusCode.Forbidden,
+            (await reviewer.GetAsync("/api/kycreview/queue")).StatusCode
+        );
+        Assert.Equal(
+            HttpStatusCode.Forbidden,
+            (await reviewer.GetAsync($"/api/kycreview/applicants/{c.User}")).StatusCode
+        );
+        Assert.Equal(HttpStatusCode.Forbidden, await Decide(reviewer, c, false, true, version));
+        Assert.Equal(HttpStatusCode.NotFound, (await reviewer.GetAsync(link)).StatusCode);
+    }
+
+    [PostgresFact]
     public async Task Concurrent_first_saves_and_discard_preserve_one_personal_draft()
     {
         using var owner = database.Client(await database.NewOwner("BusinessAccount"));
@@ -382,7 +424,6 @@ public sealed class OnboardingIntegrityTests(ApprovalDatabase database)
         );
 
         // A later assignment must not turn a past factory approval into a Business Account result.
-        await new PTS.Infrastructure.Persistence.Seedings.Seeders.RoleSeeder(db).SeedAsync();
         var account = await db.Roles.SingleAsync(r => r.NameEn == "BusinessAccount");
         db.Add(new UserRole(user, account.Id));
         await db.SaveChangesAsync();

@@ -13,38 +13,16 @@ namespace PTS.Infrastructure.Persistence.Repositories;
 public sealed class KycDraftRepository(AppDbContext db, IUserRoleRepository assignments)
     : IKycDraftRepository
 {
-    private sealed class ApplicantCase
-    {
-        public required PersonalKycApplication Personal { get; init; }
-        public KycCase? Case { get; init; }
-    }
-
-    private IQueryable<ApplicantCase> ForApplicant(Guid ownerId, BusinessKind? kind) =>
-        from p in db.PersonalKycApplications.AsNoTracking()
-        join candidate in db.KycCases on p.Id equals candidate.PersonalKycApplicationId into cases
-        from c in cases.DefaultIfEmpty()
-        where
-            p.UserId == ownerId
-            && (
-                c == null
-                    ? p.Status == KycApplicationStatus.Draft
-                    : (BusinessKind?)c.Business!.Kind == kind
-            )
-        select new ApplicantCase { Personal = p, Case = c };
-
     public async Task<string?> GetOwnedDocumentKeyAsync(
         Guid ownerId,
         Guid documentId,
         CancellationToken ct
     )
     {
-        var applicant = await KycApplicantRequirements.ForUserAsync(assignments, ownerId, ct);
-        if (applicant == null)
-            return null;
+        var cases = await KycApplicantCase.ForUserAsync(db, assignments, ownerId, ct);
         return await (
             from d in db.KycDocuments
-            join row in ForApplicant(ownerId, applicant.Kind)
-                on d.PersonalKycApplicationId equals row.Personal.Id
+            join row in cases on d.PersonalKycApplicationId equals row.Personal.Id
             where d.Id == documentId
             select d.FileReference
         ).SingleOrDefaultAsync(ct);
@@ -52,11 +30,9 @@ public sealed class KycDraftRepository(AppDbContext db, IUserRoleRepository assi
 
     public async Task<MyKycDraft?> GetOwnerDraftAsync(Guid ownerId, CancellationToken ct)
     {
-        var applicant = await KycApplicantRequirements.ForUserAsync(assignments, ownerId, ct);
-        if (applicant == null)
-            return null;
+        var cases = await KycApplicantCase.ForUserAsync(db, assignments, ownerId, ct);
         return await (
-            from row in ForApplicant(ownerId, applicant.Kind)
+            from row in cases
             let p = row.Personal
             let c = row.Case
             select new MyKycDraft(
@@ -120,9 +96,12 @@ public sealed class KycDraftRepository(AppDbContext db, IUserRoleRepository assi
         );
         if (personal == null)
         {
-            personal = new PersonalKycApplication(ownerId);
+            personal = new PersonalKycApplication(ownerId, applicantPath: applicant.Path);
             db.PersonalKycApplications.Add(personal);
         }
+        else if (!applicant.CanResume(personal))
+            return KycApplicationLock.WrongAccount;
+
         var c = await db
             .KycCases.Include(c => c.Business)
             .SingleOrDefaultAsync(c => c.PersonalKycApplicationId == personal.Id, ct);

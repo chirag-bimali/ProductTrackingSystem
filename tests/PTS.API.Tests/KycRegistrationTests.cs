@@ -6,7 +6,6 @@ using Microsoft.Extensions.DependencyInjection;
 using PTS.Domain.Entities.Identities;
 using PTS.Domain.Entities.Kyc;
 using PTS.Infrastructure.Persistence;
-using PTS.Infrastructure.Persistence.Seedings.Seeders;
 using Xunit;
 
 namespace PTS.API.Tests;
@@ -14,12 +13,6 @@ namespace PTS.API.Tests;
 public sealed class KycRegistrationTests(ApprovalDatabase database)
     : IClassFixture<ApprovalDatabase>
 {
-    private async Task SeedRoles()
-    {
-        using var scope = database.CreateScope();
-        await new RoleSeeder(scope.ServiceProvider.GetRequiredService<AppDbContext>()).SeedAsync();
-    }
-
     private Task<HttpResponseMessage> Register(
         HttpClient client,
         string role,
@@ -53,10 +46,16 @@ public sealed class KycRegistrationTests(ApprovalDatabase database)
         );
     }
 
+    private static async Task<JsonElement> ValidationErrors(HttpResponseMessage response)
+    {
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var body = await response.Content.ReadFromJsonAsync<JsonElement>();
+        return body.GetProperty("error").GetProperty("details");
+    }
+
     [PostgresFact]
     public async Task Applicants_can_register_and_sign_in_without_choosing_a_unit_type()
     {
-        await SeedRoles();
         foreach (
             var (role, contact, kind) in new[]
             {
@@ -103,7 +102,6 @@ public sealed class KycRegistrationTests(ApprovalDatabase database)
     [PostgresFact]
     public async Task Public_registration_refuses_legacy_owner_and_staff_roles()
     {
-        await SeedRoles();
         using var client = database.Client(null);
         foreach (
             var role in new[]
@@ -118,11 +116,7 @@ public sealed class KycRegistrationTests(ApprovalDatabase database)
         )
         {
             var response = await Register(client, role, "legacy@example.test", "9800000004");
-            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-            var body = await response.Content.ReadFromJsonAsync<JsonElement>();
-            Assert.True(
-                body.GetProperty("error").GetProperty("details").TryGetProperty("Role", out _)
-            );
+            Assert.True((await ValidationErrors(response)).TryGetProperty("Role", out _));
         }
     }
 
@@ -173,7 +167,6 @@ public sealed class KycRegistrationTests(ApprovalDatabase database)
     [PostgresFact]
     public async Task Only_one_current_applicant_assignment_can_set_the_path()
     {
-        await SeedRoles();
         using var scope = database.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var staff = await database.NewOwner("FactoryAdmin");
@@ -201,12 +194,15 @@ public sealed class KycRegistrationTests(ApprovalDatabase database)
             HttpStatusCode.Forbidden,
             (await client.GetAsync("/api/kycreview/queue")).StatusCode
         );
+
+        db.Add(new UserRole(staff, collector.Id));
+        await db.SaveChangesAsync();
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync("/api/kyc/me")).StatusCode);
     }
 
     [PostgresFact]
     public async Task Switching_to_collector_does_not_expose_a_business_draft_through_an_old_token()
     {
-        await SeedRoles();
         using var client = database.Client(null);
         const string email = "changed@example.test";
         var registration = await Register(client, "BusinessAccount", email, "9800000005");
@@ -266,7 +262,6 @@ public sealed class KycRegistrationTests(ApprovalDatabase database)
     [PostgresFact]
     public async Task Competing_signups_report_the_taken_email_or_contact_to_the_losing_request()
     {
-        await SeedRoles();
         using var client = database.Client(null);
         foreach (var field in new[] { "Email", "Contact" })
         {
@@ -283,12 +278,51 @@ public sealed class KycRegistrationTests(ApprovalDatabase database)
             );
             Assert.Single(responses, r => r.StatusCode == HttpStatusCode.OK);
             var rejected = Assert.Single(responses, r => r.StatusCode != HttpStatusCode.OK);
-            Assert.Equal(HttpStatusCode.BadRequest, rejected.StatusCode);
-            var body = await rejected.Content.ReadFromJsonAsync<JsonElement>();
-            Assert.True(
-                body.GetProperty("error").GetProperty("details").TryGetProperty(field, out _)
-            );
+            Assert.True((await ValidationErrors(rejected)).TryGetProperty(field, out _));
         }
+    }
+
+    [PostgresFact]
+    public async Task Registration_checks_legacy_email_case_and_contact_padding()
+    {
+        using var scope = database.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        db.Add(new User("Anil", "अनिल", " 9800000011 ", "Anil@Example.Test", "unused"));
+        await db.SaveChangesAsync();
+
+        using var client = database.Client(null);
+        var response = await Register(client, "BusinessAccount", "anil@example.test", "9800000011");
+        var errors = await ValidationErrors(response);
+        Assert.True(errors.TryGetProperty("Email", out _));
+        Assert.True(errors.TryGetProperty("Contact", out _));
+    }
+
+    [PostgresFact]
+    public async Task Reassignment_cannot_adopt_a_legacy_personal_draft_after_business_discard()
+    {
+        var userId = await database.NewOwner("Wholesaler");
+        using var scope = database.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        // Discard used to leave a personal application without its original business or case.
+        db.Add(new PersonalKycApplication(userId, "Previous application"));
+        await db.SaveChangesAsync();
+        var account = await db.Roles.SingleAsync(r => r.NameEn == "BusinessAccount");
+        db.Remove(await db.Set<UserRole>().SingleAsync(r => r.UserId == userId));
+        db.Add(new UserRole(userId, account.Id));
+        await db.SaveChangesAsync();
+
+        using var client = database.Client(userId);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync("/api/kyc/me")).StatusCode);
+        Assert.Equal(
+            HttpStatusCode.Forbidden,
+            (await client.PostAsJsonAsync("/api/kyc/drafts", new { })).StatusCode
+        );
+        var upload = await ApprovalDatabase.UploadDocument(
+            client,
+            "/api/kyc/drafts/documents",
+            KycDocumentType.CitizenshipFront
+        );
+        Assert.Equal(HttpStatusCode.Forbidden, upload.StatusCode);
     }
 
     [PostgresFact]
@@ -310,7 +344,11 @@ public sealed class KycRegistrationTests(ApprovalDatabase database)
         draft.Attach(new BusinessKycApplication(BusinessKind.Retail));
         db.AddRange(role, former, personal, draft);
         await db.SaveChangesAsync();
-        await SeedRoles();
+        // Reapply reference data as the EF update command would on an existing database.
+        if (db.Database.GetMigrations().Any())
+            db.Database.Migrate();
+        else
+            db.Database.EnsureCreated();
 
         using var legacy = database.Client(null);
         await SignIn(legacy, former.Email);
@@ -324,19 +362,13 @@ public sealed class KycRegistrationTests(ApprovalDatabase database)
             former.Email.ToUpperInvariant(),
             contact
         );
-        Assert.Equal(HttpStatusCode.BadRequest, duplicateEmail.StatusCode);
-        var emailErrors = (await duplicateEmail.Content.ReadFromJsonAsync<JsonElement>())
-            .GetProperty("error")
-            .GetProperty("details");
+        var emailErrors = await ValidationErrors(duplicateEmail);
         Assert.Equal(
             "यो इमेल पहिले नै दर्ता भइसकेको छ।",
             emailErrors.GetProperty("Email")[0].GetString()
         );
         var duplicateContact = await Register(fresh, "BusinessAccount", email, former.Contact);
-        Assert.Equal(HttpStatusCode.BadRequest, duplicateContact.StatusCode);
-        var details = (await duplicateContact.Content.ReadFromJsonAsync<JsonElement>())
-            .GetProperty("error")
-            .GetProperty("details");
+        var details = await ValidationErrors(duplicateContact);
         Assert.Equal(
             "यो सम्पर्क नम्बर पहिले नै दर्ता भइसकेको छ।",
             details.GetProperty("Contact")[0].GetString()
