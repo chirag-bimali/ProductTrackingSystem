@@ -20,18 +20,19 @@ This table transcribes `RoleGrants.Allows` in current source. It lists permissio
 |---|---|
 | `LocalAdmin` | `local_admin.access`, `kyc.approve`, `kyc.locations`, `kyc.file.read` |
 | `Farmer` | `farmer.access`, `kyc.apply`, `kyc.locations`, `kyc.file.read`, `business.operate` |
-| `FactoryAdmin`, `Wholesaler`, `Retailer` | `kyc.apply`, `kyc.locations`, `kyc.file.read`, `business.operate` |
+| `BusinessAccount` | `kyc.apply`, `kyc.locations`, `kyc.file.read`, `business.operate` |
+| `Collector` | `kyc.apply`, `kyc.locations`, `kyc.file.read` |
 | `SuperAdmin` | `super_admin.access`, `users.create`, `users.read`, `roles.read`, `local_admin.create`, `local_admin.read_all`, `units.create`, `units.update`, `units.delete`, `material_categories.create`, `material_categories.update`, `material_categories.delete`, `materials.create`, `materials.update`, `materials.delete` |
-| Other names, including `Collector` | No grants |
+| Other names, including `FactoryAdmin`, `Wholesaler` and `Retailer` | No grants |
 
-Two non-obvious consequences:
+When a user has several assignments:
 
-- `SuperAdmin` does **not** automatically receive `kyc.approve`; the code's whitelist is the source of truth.
-- `KycApplicantRequirements` is a separate role-to-business-kind mapping. It does not add permission grants or act as a named authorization policy.
+- An applicant cannot review cases or open review files, even with `LocalAdmin`. `SuperAdmin` alone has no review permission.
+- Exactly one applicant role must select the [account path](05-application-usage.md#role-to-business-mapping-is-adjacent-not-a-policy). A staff assignment cannot supply a business kind or unit type.
 
 The seeded role catalogue is in [RoleSeeder.cs](../../src/PTS.Infrastructure/Persistence/Seedings/Seeders/RoleSeeder.cs#L7). Seeding a role name does not grant it permissions; adding a role to the seed list and granting it an operation are distinct changes.
 
-Registration is a separate constraint again: [`RegisterCommandValidator`](../../src/PTS.Application/Features/Authentication/Commands/Register/RegisterCommandValidator.cs#L13) accepts `SystemAdmin`, while [`RoleSeeder`](../../src/PTS.Infrastructure/Persistence/Seedings/Seeders/RoleSeeder.cs#L10) seeds `SuperAdmin` instead. The registration handler still looks up the requested role and returns `role.not_found` if no row exists. Even if a `SystemAdmin` row is added, `RoleGrants` has no `SystemAdmin` case, so that name grants no application permissions. Conversely, `SuperAdmin` is seeded but not accepted by the public registration validator. Never infer authorization from a role being listed in registration validation or role seeding.
+[Public registration](../../src/PTS.Application/Features/Authentication/Commands/Register/RegisterCommandValidator.cs#L59) accepts only `BusinessAccount`, `Farmer` and `Collector`. The [EF database update](../../src/PTS.Infrastructure/DependencyInjection.cs#L25) adds missing roles without assigning them to existing users.
 
 ## Current permission constants
 
@@ -62,13 +63,13 @@ The exhaustive per-request listing is in [05 — Application usage](05-applicati
 - Review queue/detail reads use `kyc.approve`; approve/reject additionally require the assignment policy.
 - KYC location lookup uses `kyc.locations`.
 - Document open uses `kyc.file.read` plus a scoped file lookup.
-- Approved business read uses `business.operate` plus the `Kyc.ApprovedOwner` policy.
+- Approved business read uses `business.operate` plus the [`Kyc.BusinessAccess` policy](04-policies.md#kycbusinessaccess).
 - Local-admin creation/listing and material/unit writes use their respective permissions.
 - Several older read requests are explicitly disabled with `[DenyAccess]`.
 
 ## The database `RolePermission` model is not the active grant source
 
-The domain has [`Permission`](../../src/PTS.Domain/Entities/Identities/Permission.cs#L3), [`RolePermission`](../../src/PTS.Domain/Entities/Identities/RolePermission.cs#L3), and role navigation properties. EF configurations establish relational tables; [`AppDbContext`](../../src/PTS.Infrastructure/Persistence/AppDbContext.cs#L7) applies configurations from its assembly. But [`AuthorizationService`](../../src/PTS.Application/Authorization/AuthorizationService.cs#L15) calls [`GetRoleNamesAsync`](../../src/PTS.Infrastructure/Persistence/Repositories/UserRoleRepository.cs#L12) and [`RoleGrants.Allows`](../../src/PTS.Application/Authorization/RoleGrants.cs#L5); it never queries `Permission` or `RolePermission`.
+The [identity and permission model](06-source-reference.md#identitypermission-model) includes `Permission` and `RolePermission`. [`AuthorizationService`](../../src/PTS.Application/Authorization/AuthorizationService.cs#L36) calls [`GetRoleNamesAsync`](../../src/PTS.Infrastructure/Persistence/Repositories/UserRoleRepository.cs#L12) and [`RoleGrants.Allows`](../../src/PTS.Application/Authorization/RoleGrants.cs#L5); it never queries either permission table.
 
 Therefore:
 
@@ -76,8 +77,6 @@ Therefore:
 2. Adding a permission constant alone makes a name valid, but grants nobody access.
 3. Add a role grant to `RoleGrants` to make the permission usable.
 4. For database-driven grants, replace/extend the grant lookup and tests deliberately; it is an architectural change, not a seed-data-only task.
-
-In this worktree, permission and role-permission seeder files are absent/deleted, which makes the in-code grant table especially important. See [the identity and permission model](06-source-reference.md#identitypermission-model).
 
 ## How to add a permission safely
 

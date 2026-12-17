@@ -1,6 +1,6 @@
 # Authorization system handbook
 
-This handbook teaches the authorization system from the request boundary inward. It describes the checked-out source, not a planned target architecture. The worktree contains uncommitted changes; code links below refer to the current files.
+This handbook follows authorization from the HTTP request to the database. It describes the [existing owner portal](../kyc/implementation.md). For the planned Business Account and staff workflows, see [KYC V1](../kyc/README.md) and [ADR-0012](../adr/0012-scope-staff-roles-to-business-and-location.md).
 
 ## Reading path
 
@@ -33,10 +33,10 @@ Source links use paths relative to this chapter and include source line anchors.
 - **Feature-level checks** such as ownership, editable status, assigned municipality, and review version remain necessary after a permission or policy passes.
 - ASP.NET Core `[Authorize]` protects selected controllers at the HTTP boundary. The application decorators protect dispatched commands and queries. These are separate layers.
 
-The KYC notes are useful context: [KYC overview](../kyc/README.md), [KYC implementation guide](../kyc/implementation.md), [KYC lifecycle](../kyc/application-lifecycle.md), and [acceptance scenarios](../kyc/acceptance-scenarios.md). Some KYC plans call `KycApplicantRequirements` a policy; current source uses it to map roles to a business kind, not as an `IAuthorizationRule`. See [the verified policy details](04-policies.md#named-policies-in-this-application).
+`KycApplicantRequirements` [selects the applicant path](05-application-usage.md#role-to-business-mapping-is-adjacent-not-a-policy) from current assignments. The two [named KYC policies](04-policies.md#named-policies-in-this-application) check reviewer assignment and approved business ownership.
 
 ## Current-source boundaries
 
-The current implementation does **not** contain a `PolicyCondition` abstraction or a custom ASP.NET Core `IAuthorizationHandler`. Policy conjunction is implemented by `CompositePolicy` and `PolicyRules.Require<T>()`. The cookbook explains how to add an ASP.NET Core handler as a separate HTTP authorization mechanism; it is not part of the existing dispatcher pipeline.
+The dispatcher uses [`PolicyCondition` and `CompositePolicy`](04-policies.md#combining-conditions) to combine rules. The [ASP.NET Core handler recipe](07-cookbook.md#recipe-add-an-aspnet-core-authorization-handler) describes a possible extension at the HTTP boundary.
 
 The domain model includes `Permission` and `RolePermission` entities, but the live application permission decision uses `RoleGrants`, not those tables. Do not treat stored role-permission rows as effective grants without changing and testing the authorization service.

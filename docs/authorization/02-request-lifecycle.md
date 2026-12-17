@@ -36,11 +36,11 @@ sequenceDiagram
             Z->>S: AuthorizeAsync(command)
             S->>R: GetRoleNamesAsync(actorId)
             R-->>S: current database role names
-            S->>S: RoleGrants.Allows(role, kyc.approve)
-            alt No matching permission grant
+            S->>S: RoleGrants.Allows(roles, kyc.approve)
+            alt No review grant or also an applicant
                 S-->>MVC: Forbidden Result
             else Permission granted
-                S->>P: Find(Kyc.Review)
+                S->>P: Find(Kyc.ApplicationReview)
                 P-->>S: CompositePolicy
                 S->>Q: IsAssignedToApplicationAsync(actorId, applicationId)
                 Q-->>S: assigned to this municipality?
@@ -63,7 +63,7 @@ sequenceDiagram
     MVC-->>Client: map Result to HTTP status
 ```
 
-Source checkpoints: the host middleware is in [Program.cs](../../src/PTS.API/Program.cs#L32); the review route is in [KycReviewController.cs](../../src/PTS.API/Controllers/KycReviewController.cs#L11); the command declaration is in [ApproveKycCommand.cs](../../src/PTS.Application/Features/Kyc/Commands/ApproveKyc/ApproveKycCommand.cs#L7); and the transactional second check is in [KycReviewWriter.cs](../../src/PTS.Infrastructure/Persistence/Repositories/Kyc/Reviews/KycReviewWriter.cs#L43).
+Source checkpoints: [host middleware](../../src/PTS.API/Program.cs#L177), [review route](../../src/PTS.API/Controllers/KycReviewController.cs#L19), [command declaration](../../src/PTS.Application/Features/Kyc/Commands/ApproveKyc/ApproveKycCommand.cs#L7) and [transactional second check](../../src/PTS.Infrastructure/Persistence/Repositories/Kyc/Reviews/KycReviewWriter.cs#L43).
 
 ## Decorator order
 
@@ -81,7 +81,7 @@ Authentication -> Authorization -> Validation -> Feature handler
 
 This matters for outcomes: an unauthenticated non-public request gets an authentication error before permission checks or validation. A valid user with `[DenyAccess]`, an unknown permission, or a failed policy is rejected before validation/handler execution. A public request skips the application identity requirement, then its declaration is checked by `AuthorizationService`.
 
-The registration is in [DependencyInjection.cs](../../src/PTS.Application/DependencyInjection.cs#L59). Each command wrapper's `Handle` method short-circuits on its error; see [AuthenticationCommandDecorator.cs](../../src/PTS.Application/Abstractions/Behaviours/Commands/AuthenticationCommandDecorator.cs#L13), [AuthorizationCommandDecorator.cs](../../src/PTS.Application/Abstractions/Behaviours/Commands/AuthorizationCommandDecorator.cs#L13), and [ValidationCommandDecorator.cs](../../src/PTS.Application/Abstractions/Behaviours/Commands/ValidationCommandDecorator.cs#L13). Query equivalents are listed in [the source reference](06-source-reference.md#decorators-and-dispatch).
+The registration is in [DependencyInjection.cs](../../src/PTS.Application/DependencyInjection.cs#L67). Each command wrapper's `Handle` method short-circuits on its error; see [AuthenticationCommandDecorator.cs](../../src/PTS.Application/Abstractions/Behaviours/Commands/AuthenticationCommandDecorator.cs#L13), [AuthorizationCommandDecorator.cs](../../src/PTS.Application/Abstractions/Behaviours/Commands/AuthorizationCommandDecorator.cs#L13), and [ValidationCommandDecorator.cs](../../src/PTS.Application/Abstractions/Behaviours/Commands/ValidationCommandDecorator.cs#L13). Query equivalents are listed in [the source reference](06-source-reference.md#decorators-and-dispatch).
 
 ## Declaration decision order
 
@@ -103,7 +103,7 @@ flowchart TD
     Permission -->|No| Forbidden
     Permission -->|Yes| HasPolicy{"Named policy present?"}
     HasPolicy -->|No| Pass
-    HasPolicy -->|Yes| Policy{"Policy resolves and all rules pass?"}
+    HasPolicy -->|Yes| Policy{"Policy resolves and passes?"}
     Policy -->|No| Forbidden
     Policy -->|Yes| Pass
 ```
@@ -115,7 +115,7 @@ flowchart TD
 1. `JwtTokenService` issues `sub`, `email`, and `role` claims.
 2. `CurrentUser` reads those claims from `HttpContext.User`.
 3. `AuthenticatedCurrentUser` considers the identity complete only if the principal is authenticated, `sub` parses as a GUID, and email is not blank.
-4. [`AuthorizationService`](../../src/PTS.Application/Authorization/AuthorizationService.cs#L15) uses the actor ID to query [`IUserRoleRepository`](../../src/PTS.Application/Abstractions/Persistence/IUserRoleRepository.cs#L5) on each authorization check. It evaluates those database roles through [`RoleGrants`](../../src/PTS.Application/Authorization/RoleGrants.cs#L3); it does not use `IAuthenticatedCurrentUser.Roles` or `IsInRole`.
+4. For a permission check, [`AuthorizationService`](../../src/PTS.Application/Authorization/AuthorizationService.cs#L36) uses the actor ID to query [`IUserRoleRepository`](../../src/PTS.Application/Abstractions/Persistence/IUserRoleRepository.cs#L8). It evaluates those database roles through [`RoleGrants`](../../src/PTS.Application/Authorization/RoleGrants.cs#L3); it does not use `IAuthenticatedCurrentUser.Roles` or `IsInRole`.
 5. KYC handlers and repositories can perform additional actor/resource checks after the declarative check.
 
 Consequently, a `role` claim alone is not enough to grant an application permission. The API integration test deliberately shows that a signed `LocalAdmin` claim is denied when the current database role assignment does not grant the command in the relevant context: [ApproveKycPostgresTests.cs](../../tests/PTS.API.Tests/ApproveKycPostgresTests.cs#L31).

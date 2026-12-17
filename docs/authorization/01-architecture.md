@@ -27,8 +27,8 @@ flowchart TD
     Grant -->|No| Deny
     Grant -->|Yes, no policy| Validate
     Grant -->|Yes, named policy| Policy["PolicyProvider and policy rules"]
-    Policy -->|Rule false or policy absent| Deny
-    Policy -->|All rules true| Validate
+    Policy -->|Policy fails or is absent| Deny
+    Policy -->|Policy passes| Validate
     Validate --> Handler["Feature handler"]
     Handler -->|Feature checks pass| Success["Success Result"]
     Handler -->|Feature check fails| FeatureError["Feature error Result"]
@@ -38,7 +38,7 @@ flowchart TD
     FeatureError --> Api
 ```
 
-The map is implemented by [ASP.NET setup](../../src/PTS.API/Program.cs#L32), [application registration](../../src/PTS.Application/DependencyInjection.cs#L18), [the dispatcher](../../src/PTS.Application/Common/Messaging/Dispatcher.cs#L7), and [the authorization service](../../src/PTS.Application/Authorization/AuthorizationService.cs#L15).
+The map is implemented by [ASP.NET setup](../../src/PTS.API/Program.cs#L47), [application registration](../../src/PTS.Application/DependencyInjection.cs#L18), [the dispatcher](../../src/PTS.Application/Common/Messaging/Dispatcher.cs#L7), and [the authorization service](../../src/PTS.Application/Authorization/AuthorizationService.cs#L15).
 
 ## Component relationships
 
@@ -107,7 +107,7 @@ The diagram omits validation decorators for readability. In the actual registrat
 | ASP.NET authentication | Is this request backed by a valid bearer token? | JWT bearer configured in `Program.cs`; `UseAuthentication()` | HTTP 401 before controller action |
 | ASP.NET authorization | Is this authenticated principal allowed to enter this controller? | `[Authorize]` on KYC controllers; default authenticated-user policy | HTTP 401/403 before dispatch |
 | Application authentication | Does the current principal have a usable GUID subject and nonblank email? | `AuthenticatedCurrentUser` and authentication decorators | `auth.unauthenticated`, mapped to HTTP 401 |
-| Application permission | Does one of the actor's current role names grant this request's permission? | `AuthorizationService`, `IUserRoleRepository`, `RoleGrants` | `auth.forbidden`, mapped to HTTP 403 |
+| Application permission | Do the actor's current assignments allow this operation? | `AuthorizationService`, `IUserRoleRepository`, `RoleGrants` | `auth.forbidden`, mapped to HTTP 403 |
 | Application policy | Do the registered named rule(s) hold for this actor/resource? | `PolicyProvider`, `CompositePolicy`, `IAuthorizationRule` | `auth.forbidden`, mapped to HTTP 403 |
 | Feature/resource checks | Is this actor the owner or assigned reviewer, and is the state still valid? | Feature handler and persistence code | Feature-specific 403/404/409 or validation error |
 
@@ -121,13 +121,13 @@ flowchart LR
     Permission --> Known{"In Permissions.All?"}
     Known -->|No| Closed["Invalid declaration; deny"]
     Known -->|Yes| CurrentRoles["Read UserRole assignments"]
-    CurrentRoles --> Roles{"Any role has explicit grant?"}
+    CurrentRoles --> Roles{"Assignments permit this operation?"}
     Roles -->|No| Closed
     Roles -->|Yes| OptionalPolicy{"RequirePolicy present?"}
     OptionalPolicy -->|No| Allow["Continue to feature handler"]
-    OptionalPolicy -->|Yes| RuleSet["Evaluate rules; stop at first false"]
-    RuleSet -->|Any false| Closed
-    RuleSet -->|All true| Allow
+    OptionalPolicy -->|Yes| RuleSet{"Does the named policy pass?"}
+    RuleSet -->|No or missing| Closed
+    RuleSet -->|Yes| Allow
 ```
 
 The `Permissions.All` check validates that a declared permission exists. It does not grant it. `RoleGrants` makes the role-to-permission decision. Permission names and role grants are documented in [03 — Permissions and roles](03-permissions.md).

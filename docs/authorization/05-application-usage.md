@@ -36,10 +36,10 @@ The listing does not infer a future reason for each disabled endpoint. It record
 |---|---|---|
 | `kyc.apply` | [`SaveKycDraftCommand`](../../src/PTS.Application/Features/Kyc/Commands/SaveKycDraft/SaveKycDraftCommand.cs#L6), [`UploadKycDocumentCommand`](../../src/PTS.Application/Features/Kyc/Commands/UploadKycDocument/UploadKycDocumentCommand.cs#L7), [`RemoveKycDocumentCommand`](../../src/PTS.Application/Features/Kyc/Commands/RemoveKycDocument/RemoveKycDocumentCommand.cs#L6), [`DiscardKycDraftCommand`](../../src/PTS.Application/Features/Kyc/Commands/DiscardKycDraft/DiscardKycDraftCommand.cs#L9), [`SubmitKycCommand`](../../src/PTS.Application/Features/Kyc/Commands/SubmitKyc/SubmitKycCommand.cs#L6), [`GetMyKycQuery`](../../src/PTS.Application/Features/Kyc/Queries/GetMyKyc/GetMyKycQuery.cs#L6) | Handlers/repositories derive the actor ID from `IAuthenticatedCurrentUser`, scope data to that owner, check role/business kind, editability, document slot, and status as appropriate. |
 | `kyc.approve` | [`GetReviewQueueQuery`](../../src/PTS.Application/Features/Kyc/Queries/GetReviewQueue/GetReviewQueueQuery.cs#L6), [`GetApplicantReviewQuery`](../../src/PTS.Application/Features/Kyc/Queries/GetApplicantReview/GetApplicantReviewQuery.cs#L6) | Review reader filters the queue/detail to cases assigned to the caller’s municipality. |
-| `kyc.approve` + `Kyc.Review` | [`ApproveKycCommand`](../../src/PTS.Application/Features/Kyc/Commands/ApproveKyc/ApproveKycCommand.cs#L7), [`RejectKycCommand`](../../src/PTS.Application/Features/Kyc/Commands/RejectKyc/RejectKycCommand.cs#L6) | Policy verifies current reviewer assignment to the application; writer transaction rechecks assignment, decision state, and version. |
+| `kyc.approve` + [`Kyc.ApplicationReview`](04-policies.md#kycapplicationreview) | [`ApproveKycCommand`](../../src/PTS.Application/Features/Kyc/Commands/ApproveKyc/ApproveKycCommand.cs#L7), [`RejectKycCommand`](../../src/PTS.Application/Features/Kyc/Commands/RejectKyc/RejectKycCommand.cs#L6) | Policy verifies current reviewer assignment to the application; writer transaction rechecks assignment, decision state, and version. |
 | `kyc.file.read` | [`OpenKycDocumentQuery`](../../src/PTS.Application/Features/Kyc/Queries/OpenKycDocument/OpenKycDocumentQuery.cs#L6) | Handler tries an owner-scoped document lookup for applicant roles, then an assigned-reviewer lookup for roles with review permission. Missing or inaccessible files are returned as `kyc.document_not_found`. |
-| `kyc.locations` | [`GetKycLocationsQuery`](../../src/PTS.Application/Features/Kyc/Queries/GetKycLocations/GetKycLocationsQuery.cs#L16) | Reads the location choices; no resource policy is declared. |
-| `business.operate` + `Kyc.ApprovedOwner` | [`GetMyBusinessQuery`](../../src/PTS.Application/Features/Kyc/Queries/GetMyBusiness/GetMyBusinessQuery.cs#L10) | Policy requires an approved business for the actor; handler returns that actor’s business. |
+| `kyc.locations` | [`GetKycLocationsQuery`](../../src/PTS.Application/Features/Kyc/Queries/GetKycLocations/GetKycLocationsQuery.cs#L6) | The [handler](../../src/PTS.Application/Features/Kyc/Queries/GetKycLocations/GetKycLocationsHandler.cs#L6) reads the location choices; no resource policy is declared. |
+| `business.operate` + [`Kyc.BusinessAccess`](04-policies.md#kycbusinessaccess) | [`GetMyBusinessQuery`](../../src/PTS.Application/Features/Kyc/Queries/GetMyBusiness/GetMyBusinessQuery.cs#L8) | Policy requires an approved business for the actor; handler returns that actor’s business. |
 
 ### Permission-protected non-KYC requests
 
@@ -59,7 +59,7 @@ The request type carries both gates. This is the current declaration from [`Appr
 
 ```csharp
 [RequirePermission(Permissions.Kyc.Approve)]
-[RequirePolicy(KycPolicyNames.Review, nameof(ApplicationId))]
+[RequirePolicy(KycPolicyNames.ApplicationReview, nameof(ApplicationId))]
 public sealed record ApproveKycCommand(
     Guid ApplicationId,
     uint ExpectedVersion,
@@ -70,8 +70,8 @@ public sealed record ApproveKycCommand(
 `ExpectedVersion` is not the policy resource ID; `ApplicationId` is. The writer uses the version later as a concurrency guard.
 
 1. `KycReviewController` requires an authenticated principal and dispatches approve/reject commands.
-2. The command declaration requires `kyc.approve` and `Kyc.Review(ApplicationId)`.
-3. The application service obtains role names from the database, requires a role mapped to `kyc.approve`, extracts `ApplicationId`, and evaluates `AssignedToApplication`.
+2. The command declaration requires `kyc.approve` and the `Kyc.ApplicationReview` policy on `ApplicationId`.
+3. The application service obtains role names from the database, requires a role mapped to `kyc.approve`, extracts `ApplicationId`, and evaluates `ReviewerAssignedToApplication`.
 4. The rule asks `KycReviewReader` whether the current actor is a Local Admin assigned to the case's current municipality.
 5. `ApproveKycHandler`/`RejectKycHandler` pass the current actor ID and command to `KycReviewWriter`.
 6. The writer locks the personal application row, rechecks reviewer assignment, checks expected version and valid section status, records the decision/history, then commits.
@@ -80,7 +80,9 @@ Failure at steps 1–3 produces HTTP 401/403. A stale version yields conflict (4
 
 ### Review reads
 
-`GetReviewQueueQuery` and `GetApplicantReviewQuery` require `kyc.approve` but do not declare `Kyc.Review`. Their handlers pass the caller's ID to `KycReviewReader`; `AssignedCases` joins the caller's `LocalAdmins` record to the case's `ReviewMunicipalityId` and excludes unsubmitted cases. Queue output further filters to cases with a section in `PendingReview`. Detail returns `null` outside the assigned scope, which the handler maps to `kyc.review_not_found`.
+`GetReviewQueueQuery` and `GetApplicantReviewQuery` require `kyc.approve` without a named policy. Their handlers pass the caller's ID to `KycReviewReader`. [`AssignedCases`](../../src/PTS.Infrastructure/Persistence/Repositories/Kyc/Reviews/KycReviewReader.cs#L19) matches the caller's Local Admin assignment to the case's review municipality and requires a first submission. Detail returns `null` outside that scope, which the handler maps to `kyc.review_not_found`.
+
+Only the queue requires a section in `PendingReview`. [Applicant detail](../../src/PTS.Infrastructure/Persistence/Repositories/Kyc/Reviews/KycReviewReader.cs#L83) and [file reads](../../src/PTS.Infrastructure/Persistence/Repositories/Kyc/Reviews/KycReviewReader.cs#L51) can still return saved corrections to the assigned reviewer before resubmission. [KYC V1 requires those changes to stay private](../kyc/local-admin-review.md#transfer-and-stale-screens).
 
 The query for an applicant accepts a `UserId`, but that client-supplied ID never establishes authority; the reader still scopes the result to the signed-in reviewer's assignment.
 
@@ -90,14 +92,14 @@ The broad permission only admits a role to the feature. These handlers then use 
 
 | Request path | Handler's actor-bound operation |
 |---|---|
-| Save or update KYC draft | [`SaveKycDraftCommandHandler`](../../src/PTS.Application/Features/Kyc/Commands/SaveKycDraft/SaveKycDraftCommandHandler.cs#L9) passes `currentUser.Id` and the optional case ID to owner-scoped create/update repository methods. |
-| Upload/remove document | [`UploadKycDocumentHandler`](../../src/PTS.Application/Features/Kyc/Commands/UploadKycDocument/UploadKycDocumentHandler.cs#L7) validates the file before passing `currentUser.Id` to the writer; [`RemoveKycDocumentHandler`](../../src/PTS.Application/Features/Kyc/Commands/RemoveKycDocument/RemoveKycDocumentHandler.cs#L7) passes actor ID, case ID, and document ID to the same writer. |
-| Discard draft | [`DiscardKycDraftHandler`](../../src/PTS.Application/Features/Kyc/Commands/DiscardKycDraft/DiscardKycDraftCommand.cs#L9) passes actor ID and case ID to `IKycDraftRepository.DiscardAsync`. |
-| Submit application | [`SubmitKycHandler`](../../src/PTS.Application/Features/Kyc/Commands/SubmitKyc/SubmitKycHandler.cs#L7) passes actor ID and case ID to the submission repository. |
-| Read own KYC | [`GetMyKycQueryHandler`](../../src/PTS.Application/Features/Kyc/Queries/GetMyKyc/GetMyKycQueryHandler.cs#L7) reads only the current actor's draft; no draft becomes `kyc.case_not_found`. |
+| Save or update KYC draft | [`SaveKycDraftCommandHandler`](../../src/PTS.Application/Features/Kyc/Commands/SaveKycDraft/SaveKycDraftCommandHandler.cs#L8) passes `currentUser.Id` and the optional case ID to owner-scoped create/update repository methods. |
+| Upload/remove document | [`UploadKycDocumentHandler`](../../src/PTS.Application/Features/Kyc/Commands/UploadKycDocument/UploadKycDocumentHandler.cs#L8) validates the file before passing `currentUser.Id` to the writer; [`RemoveKycDocumentHandler`](../../src/PTS.Application/Features/Kyc/Commands/RemoveKycDocument/RemoveKycDocumentHandler.cs#L8) passes actor ID, case ID, and document ID to the same writer. |
+| Discard draft | [`DiscardKycDraftHandler`](../../src/PTS.Application/Features/Kyc/Commands/DiscardKycDraft/DiscardKycDraftCommand.cs#L12) passes actor ID and case ID to `IKycDraftRepository.DiscardAsync`. |
+| Submit application | [`SubmitKycHandler`](../../src/PTS.Application/Features/Kyc/Commands/SubmitKyc/SubmitKycHandler.cs#L8) passes actor ID and case ID to the submission repository. |
+| Read own KYC | [`GetMyKycQueryHandler`](../../src/PTS.Application/Features/Kyc/Queries/GetMyKyc/GetMyKycQueryHandler.cs#L8) reads only the current actor's draft; no draft becomes `kyc.case_not_found`. |
 | Review queue/detail | [`GetReviewQueueHandler`](../../src/PTS.Application/Features/Kyc/Queries/GetReviewQueue/GetReviewQueueHandler.cs#L8) and [`GetApplicantReviewHandler`](../../src/PTS.Application/Features/Kyc/Queries/GetApplicantReview/GetApplicantReviewHandler.cs#L8) pass actor ID to reviewer-scoped reads. |
 | Approve/reject | [`ApproveKycHandler`](../../src/PTS.Application/Features/Kyc/Commands/ApproveKyc/ApproveKycHandler.cs#L8) and [`RejectKycHandler`](../../src/PTS.Application/Features/Kyc/Commands/RejectKyc/RejectKycHandler.cs#L8) pass actor ID to the review writer. |
-| Business read | [`GetMyBusinessHandler`](../../src/PTS.Application/Features/Kyc/Queries/GetMyBusiness/GetMyBusinessQuery.cs#L27) reads the approved business for the current actor. |
+| Business read | [`GetMyBusinessHandler`](../../src/PTS.Application/Features/Kyc/Queries/GetMyBusiness/GetMyBusinessHandler.cs#L7) reads the approved business for the current actor. |
 | Document open | [`OpenKycDocumentQueryHandler`](../../src/PTS.Application/Features/Kyc/Queries/OpenKycDocument/OpenKycDocumentQueryHandler.cs#L10) uses actor ID in owner/reviewer document-key lookups. |
 
 This binding is why a request's `UserId`/`CaseId`/`DocumentId` is not accepted as proof of ownership by itself. The persistence method pairs the supplied target with the authenticated actor.
@@ -107,20 +109,20 @@ This binding is why a request's `UserId`/`CaseId`/`DocumentId` is not accepted a
 `OpenKycDocumentQuery` first passes the generic `kyc.file.read` permission gate. Its handler then looks up role names again:
 
 - If any role grants `kyc.apply`, it tries `GetOwnedDocumentKeyAsync(actorId, documentId)`.
-- If no key was found and any role grants `kyc.approve`, it tries `GetReviewDocumentKeyAsync(actorId, documentId)`.
+- Only a reviewer with no applicant assignment can use `GetReviewDocumentKeyAsync(actorId, documentId)`. A failed applicant lookup cannot grant access through a second role.
 - It opens the file only after one scoped lookup returns a key. Otherwise it returns `kyc.document_not_found`.
 
 The reviewer file lookup joins documents through `PersonalKycApplicationId`. That scopes the lookup to the assigned case's personal application. In the current model, each business-evidence document also stores that same personal application ID alongside its `BusinessKycApplicationId`, so the reviewer query can find both personal and business evidence for the assigned case. If the domain later supports multiple business applications per owner/case, tighten the lookup to the relevant business application too. See [KycDocument](../../src/PTS.Domain/Entities/Kyc/KycDocument.cs#L3), [document relation configuration](../../src/PTS.Infrastructure/Persistence/Configurations/KycDocumentConfiguration.cs#L7), and [review-file query](../../src/PTS.Infrastructure/Persistence/Repositories/Kyc/Reviews/KycReviewReader.cs#L51).
 
 ## Role-to-business mapping is adjacent, not a policy
 
-The KYC docs describe `KycApplicantRequirements` as an “applicant policy.” In current source, [`KycApplicantRequirements.ForOwner`](../../src/PTS.Application/Features/Kyc/Policies/KycApplicantRequirements.cs#L5) maps an eligible role set to exactly one `BusinessKind`. `KycDraftRepository` and `KycSubmissionRepository` call it while creating/updating/submitting applications. It does not implement `IAuthorizationRule`, is not registered with `AddPolicy`, and does not participate in `AuthorizationService`'s named policy lookup.
+[`KycApplicantRequirements.ForUserAsync`](../../src/PTS.Application/Features/Kyc/Policies/KycApplicantRequirements.cs) requires one current applicant role. `Farmer` selects Farm, `BusinessAccount` starts without a unit type, and `Collector` has no business section. The [applicant read](../../src/PTS.Infrastructure/Persistence/Repositories/KycApplicantCase.cs) and [write lock](../../src/PTS.Infrastructure/Persistence/Repositories/KycApplicationLock.cs) check the saved path as well as ownership. This mapping is separate from named authorization policies.
 
-Thus KYC onboarding has two related but distinct checks:
+Applicant access depends on three checks:
 
 ```text
 kyc.apply grant -> may enter the feature
-KycApplicantRequirements.ForOwner -> can these current roles select exactly one business kind?
+KycApplicantRequirements.ForUserAsync -> which single account path applies?
 repository ownership/state rules -> may this actor edit this specific draft now?
 ```
 
