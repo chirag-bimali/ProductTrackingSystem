@@ -6,12 +6,13 @@
 
 | Test file | Evidence |
 |---|---|
-| [`AuthorizationServiceTests.cs`](../../tests/PTS.Application.Tests/Authorization/AuthorizationServiceTests.cs#L12) | Explicit public access, contradictory/undeclared/disabled requests, role grants, unknown permissions, policy pass/fail, invalid resource IDs, and `auth.unavailable`. |
-| [`PolicyRegistrationTests.cs`](../../tests/PTS.Application.Tests/Authorization/PolicyRegistrationTests.cs#L13) | Policy composition evaluates AND and short-circuits after the first failing rule; registration rejects a policy with zero rules. |
-| [`RequestAccessDeclarationTests.cs`](../../tests/PTS.Application.Tests/Authorization/RequestAccessDeclarationTests.cs#L8) | Every concrete Application request type implementing `IRequest<>` must have a valid access declaration. |
-| [`ApproveKycPostgresTests.cs`](../../tests/PTS.API.Tests/ApproveKycPostgresTests.cs#L29) | Actual API outcomes: anonymous 401, unauthorized role or municipality 403, allowed reviewer 204, stale version 409, assignment recheck, and one winner under concurrent decisions. Requires PostgreSQL test configuration. |
-| [`KycDraftIdentityTests.cs`](../../tests/PTS.API.Tests/KycDraftIdentityTests.cs#L22) | Incomplete identities return 401; a valid Farmer can save; Collector is denied; anonymous login reaches validation. |
-| [`OnboardingIntegrityTests.cs`](../../tests/PTS.API.Tests/OnboardingIntegrityTests.cs#L1) and [`OwnerOnboardingTests.cs`](../../tests/PTS.API.Tests/OwnerOnboardingTests.cs#L1) | End-to-end KYC ownership, applicant role, review, and feature-specific invariants. Read alongside the focused authorization tests. |
+| [`AuthorizationServiceTests.cs`](../../tests/PTS.Application.Tests/Authorization/AuthorizationServiceTests.cs#L10) | Explicit public access, contradictory/undeclared/disabled requests, role grants, unknown permissions, policy pass/fail, invalid resource IDs, and `auth.unavailable`. |
+| [`PolicyRegistrationTests.cs`](../../tests/PTS.Application.Tests/Authorization/PolicyRegistrationTests.cs#L11) | Required rules, nested `All`/`Any`/`Not`, short-circuit evaluation and rejection of empty policies and groups. |
+| [`RequestAccessDeclarationTests.cs`](../../tests/PTS.Application.Tests/Authorization/RequestAccessDeclarationTests.cs#L7) | Every concrete Application request type implementing `IRequest<>` must have a valid access declaration. |
+| [`ApproveKycPostgresTests.cs`](../../tests/PTS.API.Tests/ApproveKycPostgresTests.cs#L28) | Actual API outcomes: anonymous 401, unauthorized role or municipality 403, allowed reviewer 204, stale version 409, assignment recheck, and one winner under concurrent decisions. Requires PostgreSQL test configuration. |
+| [`KycDraftIdentityTests.cs`](../../tests/PTS.API.Tests/KycDraftIdentityTests.cs#L21) | Incomplete identities return 401; all three applicant roles can save; Factory Admin alone is denied; anonymous login reaches validation. |
+| [`KycRegistrationTests.cs`](../../tests/PTS.API.Tests/KycRegistrationTests.cs) | Registration, sign-in, duplicate identifiers, stale role claims, conflicting assignments and isolation of legacy drafts through HTTP and PostgreSQL. |
+| [`OnboardingIntegrityTests.cs`](../../tests/PTS.API.Tests/OnboardingIntegrityTests.cs#L13) and [`OwnerOnboardingTests.cs`](../../tests/PTS.API.Tests/OwnerOnboardingTests.cs#L9) | End-to-end KYC ownership, applicant role, review, and feature-specific invariants. Read alongside the focused authorization tests. |
 
 ## Run focused tests
 
@@ -49,15 +50,15 @@ The API Postgres tests require `PTS_AUTH_TEST_POSTGRES`. Their fixture creates a
 1. **Treating a JWT role claim as the permission source.** Current permission authorization reads role names from `IUserRoleRepository`; the claim is not enough.
 2. **Adding a permission constant but no grant.** `Permissions.All` only accepts the name; `RoleGrants` decides which roles may use it.
 3. **Adding `[RequirePolicy]` without a permission.** Current `AccessDeclaration` requires a known permission for every protected request.
-4. **Assuming policy rules compose with OR.** Current `CompositePolicy` is sequential AND.
+4. **Treating consecutive `Require` calls as alternatives.** Each call must pass. Use [`PolicyCondition.Any`](04-policies.md#combining-conditions) for alternatives.
 5. **Assuming an application policy is an ASP.NET policy.** They are separate interfaces and registration systems.
 6. **Trusting a caller-supplied resource ID.** The policy uses it only to identify the resource; the rule must verify the actor-resource relationship.
 7. **Relying only on preflight authorization for a write.** Recheck mutable authority/state/version inside the transaction.
 8. **Using `[PublicAccess]` on an action under `[Authorize]` without `[AllowAnonymous]`.** The ASP.NET middleware runs before the dispatcher.
 9. **Calling a handler directly in production code.** That bypasses the authentication/authorization decorators registered around handler interfaces.
-10. **Treating `KycApplicantRequirements` as an authorization rule.** It selects a business kind from roles; it does not implement `IAuthorizationRule`.
+10. **Treating `KycApplicantRequirements` as an authorization rule.** It selects the applicant path from current assignments; it does not implement `IAuthorizationRule`.
 11. **Assuming KYC reviewer file lookup scopes by the business application ID.** Current documents share the case's personal application ID, which is how the reviewer lookup scopes them. If future features introduce multiple business applications per case, include the correct business ID in that scope too; see [the current behavior](05-application-usage.md#business-document-access).
-12. **Confusing allowed registration roles with granted roles.** Registration validation accepts `SystemAdmin`, but the seeder creates `SuperAdmin` and `RoleGrants` grants no permissions to `SystemAdmin`. See [the role and permission details](03-permissions.md#current-role-to-permission-grants).
+12. **Confusing seeded roles with public registration choices.** Only [the three applicant roles](03-permissions.md#current-role-to-permission-grants) are available at sign-up.
 
 ## Quick decision tree
 

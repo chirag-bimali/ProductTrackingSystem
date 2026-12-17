@@ -1,0 +1,443 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Trace a ginger delivery · Interactive example</title>
+  <style>
+    :root {
+      font:
+        16px/1.45 system-ui,
+        sans-serif;
+      color: #1b302a;
+      background: #f5f5ee;
+      --green: #185943;
+    }
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+    }
+    main {
+      max-width: 1040px;
+      margin: auto;
+      padding: clamp(14px, 3vw, 36px);
+    }
+    h1 {
+      margin: 0.15em 0;
+      font:
+        bold clamp(1.85rem, 4vw, 2.65rem) Georgia,
+        serif;
+    }
+    h2 {
+      font-size: 1.15rem;
+      margin: 0;
+    }
+    p {
+      margin: 8px 0;
+    }
+    small,
+    .note {
+      color: #50655b;
+      font-size: 0.91rem;
+    }
+    section {
+      background: white;
+      border: 1px solid #d6ded7;
+      border-radius: 14px;
+      padding: clamp(14px, 2vw, 22px);
+    }
+    .pair,
+    .row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+    .pair {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      align-items: stretch;
+      gap: 14px;
+    }
+    .spread {
+      justify-content: space-between;
+    }
+    .stock {
+      margin-top: 20px;
+    }
+    .scroll {
+      overflow-x: auto;
+    }
+    table {
+      border-collapse: collapse;
+      width: 100%;
+      font-variant-numeric: tabular-nums;
+      margin: 10px 0;
+    }
+    td,
+    th {
+      border-bottom: 1px solid #e0e7e1;
+      padding: 9px 7px;
+      text-align: right;
+    }
+    th {
+      text-align: left;
+    }
+    thead th {
+      font-size: 0.85rem;
+      font-weight: 500;
+      text-align: right;
+      color: #50655b;
+    }
+    th:first-child {
+      text-align: left;
+    }
+    td {
+      white-space: nowrap;
+    }
+    td:last-child {
+      color: var(--green);
+      font-weight: 650;
+      background: #f0f8f2;
+    }
+    button,
+    input {
+      background: white;
+      color: var(--green);
+      font: inherit;
+      font-size: 0.91rem;
+      padding: 9px 11px;
+      border: 1px solid #a4b9ae;
+      border-radius: 7px;
+    }
+    button {
+      cursor: pointer;
+      font-weight: 600;
+    }
+    input {
+      width: 5em;
+    }
+    button:hover,
+    button[aria-current="step"] {
+      background: #e2f1e9;
+      border-color: var(--green);
+    }
+    button[aria-pressed="true"] {
+      background: var(--green);
+      color: white;
+      border-color: var(--green);
+    }
+    :focus-visible {
+      outline: 3px solid #a95800;
+      outline-offset: 2px;
+    }
+    .row + .row,
+    h2 + .row,
+    #trace {
+      margin-top: 12px;
+    }
+    #status {
+      padding: 12px 16px;
+      margin: 14px 0;
+      background: #e0eee4;
+      border-left: 4px solid var(--green);
+    }
+    #status.blocked {
+      background: #fff0d7;
+      border-color: #a95800;
+      color: #753a00;
+    }
+    #steps {
+      display: grid;
+      gap: 6px;
+      margin-top: 12px;
+    }
+    #steps button {
+      text-align: left;
+    }
+    @media (max-width: 760px) {
+      .pair {
+        grid-template-columns: 1fr;
+      }
+      table {
+        font-size: 0.9rem;
+      }
+      thead th {
+        font-size: 0.8rem;
+      }
+      td,
+      th {
+        padding: 8px 3px;
+      }
+      #status {
+        position: sticky;
+        top: 0;
+      }
+    }
+  </style>
+  <main>
+    <small>Factory intake · Local prototype · Sample data only</small>
+    <h1>Trace a ginger delivery</h1>
+    <p>
+      One collector brings two separately marked lots of fresh ginger. Can we
+      tell which quantities went into the mix and which stayed separate?
+    </p>
+    <section class="stock">
+      <div class="row spread">
+        <h2>Factory stock</h2>
+        <strong id="total"></strong>
+      </div>
+      <div
+        class="scroll"
+        tabindex="0"
+        role="region"
+        aria-label="Stock by batch"
+      >
+        <table aria-label="Recorded ginger quantities">
+          <thead>
+            <tr>
+              <th>Batch</th>
+              <th>Net received</th>
+              <th>Pending</th>
+              <th>Rejected</th>
+              <th>In M</th>
+              <th>Available</th>
+            </tr>
+          </thead>
+          <tbody id="stock"></tbody>
+        </table>
+      </div>
+      <p class="note">
+        The collector reports A came from Farm A and B from Farm B. The factory
+        can confirm receipt. Neither farm has confirmed the origin.
+      </p>
+      <div id="trace" hidden>
+        <div class="row" role="group" aria-label="Trace a batch">
+          <button data-trace="M">Back from M</button>
+          <button data-trace="A">Forward from A</button>
+          <button data-trace="B">Forward from B</button>
+        </div>
+        <p id="path" aria-live="polite"></p>
+      </div>
+    </section>
+    <p id="status" role="status"></p>
+    <div class="pair">
+      <section>
+        <h2>Walk through an example</h2>
+        <div
+          class="row"
+          id="scenarios"
+          role="group"
+          aria-label="Choose an example"
+        ></div>
+        <p class="note" id="hint"></p>
+        <div id="steps"></div>
+      </section>
+      <section>
+        <div class="row spread">
+          <h2>Try your own mix</h2>
+          <button id="reset">Start over</button>
+        </div>
+        <p class="note">
+          Start over for a fresh delivery. Try the actions in any order. Nothing
+          is saved.
+        </p>
+        <div class="row">
+          <button id="receive">Record receipt</button> A: 48 + 52 kg · B: 40,000
+          g
+        </div>
+        <div class="row">
+          <button id="accept">Accept all</button
+          ><button id="reject">Reject 5 kg of B, accept the rest</button>
+        </div>
+        <form class="row" id="mix">
+          <label
+            >A
+            <input id="a" type="number" min="1" value="60" required /> kg</label
+          >
+          <label
+            >B
+            <input id="b" type="number" min="1" value="40" required /> kg</label
+          >
+          <button>Make mix M</button>
+        </form>
+        <p class="note">
+          This example uses whole kilograms and follows one mix.
+        </p>
+      </section>
+    </div>
+  </main>
+  <script>
+    // This worked example treats the two weighed lots as a single delivery.
+    const weightA = 48 + 52;
+    const weightB = 40000 / 1000;
+    const empty = { received: false, held: null, mix: null };
+
+    function record(state, action, a, b) {
+      const blocked = (message) => ({ state, message, blocked: true });
+      if (action === "receive") {
+        if (state.received)
+          return blocked(
+            "This delivery is already recorded. The stock has not changed.",
+          );
+        return {
+          state: { ...state, received: true },
+          message: "Both lots are waiting for inspection. 40,000 g is 40 kg.",
+        };
+      }
+      if (!state.received)
+        return blocked(
+          "Record the delivery before inspecting or mixing the ginger.",
+        );
+      if (action === "accept" || action === "reject") {
+        if (state.held !== null)
+          return blocked("Inspection is already recorded for this delivery.");
+        const held = action === "reject" ? 5 : 0;
+        return {
+          state: { ...state, held },
+          message: held
+            ? "The factory holds 5 kg of rejected ginger separately. Only 35 kg of B can go into the mix."
+            : "The factory accepted both lots. The ginger is now available for mixing.",
+        };
+      }
+      if (state.held === null)
+        return blocked(
+          "Mix blocked. The factory has received the ginger but has not accepted it yet.",
+        );
+      if (state.mix)
+        return blocked(
+          "Mix M is already recorded. Start over to try another mix.",
+        );
+      if (a > weightA || b > weightB - state.held) {
+        return blocked(
+          `Mix blocked. At most ${weightA} kg of A and ${weightB - state.held} kg of B are available. Nothing was used.`,
+        );
+      }
+      return {
+        state: { ...state, mix: { a, b } },
+        message: `The factory made ${a + b} kg of mix M. Trace it back to both lots, or follow either lot forward.`,
+      };
+    }
+  </script>
+  <script>
+    const el = (id) => document.getElementById(id);
+    let state = empty;
+    function trace(batch) {
+      const { a, b } = state.mix;
+      const used = batch === "A" ? a : b;
+      const outside = [];
+      if (a < weightA) outside.push(`${weightA - a} kg of A`);
+      if (b < weightB - state.held)
+        outside.push(`${weightB - state.held - b} kg of B`);
+      if (state.held) outside.push(`${state.held} kg of rejected B`);
+      const route =
+        batch === "M"
+          ? `M (${a + b} kg) came from ${a} kg of A and ${b} kg of B.`
+          : `${used} kg of ${batch} went into M. If ${batch} is suspect, investigate the entire ${a + b} kg mix.`;
+      el("path").textContent =
+        route +
+        (outside.length ? ` Outside the mix: ${outside.join(", ")}.` : "");
+      for (const button of document.querySelectorAll("[data-trace]")) {
+        button.setAttribute("aria-pressed", button.dataset.trace === batch);
+      }
+    }
+    function show(result, step = -1) {
+      state = result.state;
+      const { received, held, mix } = state;
+      const row = (label, net, waiting, rejected, used, available) =>
+        `<tr><th scope="row">${label}</th><td>${net}</td><td>${waiting} kg</td><td>${rejected} kg</td><td>${used} kg</td><td>${available} kg</td></tr>`;
+      function lot(label, net, weight, rejected, used) {
+        const waiting = held === null ? weight : 0;
+        return row(
+          label,
+          net,
+          waiting,
+          rejected,
+          used,
+          weight - waiting - rejected - used,
+        );
+      }
+      el("stock").innerHTML = received
+        ? lot("A", "100 kg", weightA, 0, mix?.a ?? 0) +
+          lot("B", "40,000 g", weightB, held ?? 0, mix?.b ?? 0) +
+          (mix ? row("M", "—", 0, 0, 0, mix.a + mix.b) : "")
+        : '<tr><th colspan="6">No delivery recorded yet.</th></tr>';
+      el("total").textContent =
+        `${received ? weightA + weightB : 0} kg on site · ${held === null ? 0 : weightA + weightB - held} kg available`;
+      el("status").textContent = result.message;
+      el("status").classList.toggle("blocked", Boolean(result.blocked));
+      el("trace").hidden = !mix;
+      if (mix) trace("M");
+      [...el("steps").children].forEach((button, i) =>
+        button.setAttribute("aria-current", i === step ? "step" : "false"),
+      );
+    }
+    for (const button of document.querySelectorAll("[data-trace]"))
+      button.onclick = () => trace(button.dataset.trace);
+    for (const id of ["receive", "accept", "reject"])
+      el(id).onclick = () => show(record(state, id));
+    el("mix").onsubmit = (event) => {
+      event.preventDefault();
+      show(record(state, "mix", el("a").valueAsNumber, el("b").valueAsNumber));
+    };
+    el("reset").onclick = () => {
+      el("mix").reset();
+      show({ state: empty, message: "Record the two marked lots to begin." });
+    };
+
+    const receive = ["Receive both lots", "receive"];
+    const accept = ["Accept both lots", "accept"];
+    const mix = ["Mix 60 kg of A with 40 kg of B", "mix", 60, 40];
+    const examples = [
+      [
+        "Usual delivery",
+        "Select any step to see the stock at that point. Watch how 40 kg of A stays separate.",
+        [receive, accept, mix],
+      ],
+      [
+        "Partial rejection",
+        "Try using all of B after rejecting 5 kg. Then reduce the mix to what is available.",
+        [
+          receive,
+          ["Reject 5 kg of B, accept the rest", "reject"],
+          mix,
+          ["Mix 60 kg of A with 35 kg of B", "mix", 60, 35],
+        ],
+      ],
+      [
+        "Too early",
+        "Try mixing before inspection. Check the stock, then accept the delivery and try again.",
+        [receive, mix, accept, mix],
+      ],
+    ];
+    function replay(steps, index) {
+      let result = { state: empty };
+      for (const [, ...action] of steps.slice(0, index + 1))
+        result = record(result.state, ...action);
+      show(result, index);
+    }
+    function choose(index, step = 0) {
+      const [, hint, steps] = examples[index];
+      [...el("scenarios").children].forEach((button, i) =>
+        button.setAttribute("aria-pressed", i === index),
+      );
+      el("hint").textContent = hint;
+      el("steps").replaceChildren();
+      steps.forEach(([label], i) => {
+        const button = document.createElement("button");
+        button.textContent = `${i + 1}. ${label}`;
+        button.onclick = () => replay(steps, i);
+        el("steps").append(button);
+      });
+      replay(steps, step);
+    }
+    examples.forEach(([name], index) => {
+      const button = document.createElement("button");
+      button.textContent = name;
+      button.onclick = () => choose(index);
+      el("scenarios").append(button);
+    });
+    choose(0, 2);
+  </script>
+</html>

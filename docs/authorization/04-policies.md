@@ -16,51 +16,48 @@ flowchart LR
     Access --> Service["AuthorizationService"]
     Service --> Provider["PolicyProvider.Find(name)"]
     Provider --> Composite["CompositePolicy"]
-    Composite --> R1["IAuthorizationRule A"]
-    Composite --> R2["IAuthorizationRule B"]
-    R1 --> And{"All required rules true?"}
-    R2 --> And
+    Composite --> Conditions["PolicyCondition: Rule, All, Any, Not"]
+    Conditions --> Rule["Resolve each required IAuthorizationRule as needed"]
+    Rule --> And{"All top-level conditions true?"}
     And -->|Yes| Allow["Policy passes"]
     And -->|No| Deny["Policy fails closed"]
     Registration["AddPolicy(... Require<T> ...)"] --> Provider
     Registration --> Composite
-    Scope["DI scope"] --> R1
-    Scope --> R2
+    Scope["DI scope"] --> Rule
 ```
 
-The actual abstractions are [`AuthorizationContext` and `IPolicy`](../../src/PTS.Application/Authorization/IPolicy.cs#L3), [`IAuthorizationRule`](../../src/PTS.Application/Authorization/IAuthorizationRule.cs#L3), [`CompositePolicy`](../../src/PTS.Application/Authorization/CompositePolicy.cs#L3), [`PolicyProvider`](../../src/PTS.Application/Authorization/PolicyProvider.cs#L3), and [`PolicyRegistration`](../../src/PTS.Application/Authorization/PolicyRegistration.cs#L6).
+See [`AuthorizationContext` and `IPolicy`](../../src/PTS.Application/Authorization/IPolicy.cs#L3), [`IAuthorizationRule`](../../src/PTS.Application/Authorization/IAuthorizationRule.cs#L3), [`CompositePolicy`](../../src/PTS.Application/Authorization/CompositePolicy.cs#L5), [`PolicyProvider`](../../src/PTS.Application/Authorization/PolicyProvider.cs#L3) and [`PolicyRegistration`](../../src/PTS.Application/Authorization/PolicyRegistration.cs#L26).
 
 ## Registration and execution
 
 `PolicyRegistration.AddPolicy(name, configure)`:
 
 1. Rejects a blank name.
-2. Runs the configuration callback to collect rule types.
-3. Rejects an empty rule list.
-4. Registers each rule type as scoped if not already registered.
-5. Registers one scoped `IPolicy` factory that resolves those rules and builds a `CompositePolicy`.
+2. Runs the configuration callback to collect conditions.
+3. Rejects a policy with no conditions.
+4. Registers each distinct rule type as scoped if not already registered.
+5. Registers a scoped `IPolicy` factory that passes the conditions and service provider to `CompositePolicy`.
 
 `PolicyProvider` builds a name-keyed dictionary from the registered `IPolicy` objects. `Find(name)` returns the exact ordinal match or `null`. Duplicate names are not merged; dictionary construction fails if duplicate policies have the same name.
 
-`CompositePolicy.EvaluateAsync` calls rules sequentially and stops at the first false result. The return is true only after every rule passes and at least one rule exists. A `CancellationToken` is passed to every rule.
+`CompositePolicy.EvaluateAsync` checks the top-level conditions in order and stops at the first failure. It resolves a rule only when evaluation reaches it, passing the same context and cancellation token.
 
 ## Combining conditions
 
-`PolicyRules.Require<RuleA>().Require<RuleB>()` creates **AND** behavior: both rules must return true. There is no `PolicyCondition`, `AndCondition`, or `OrCondition` abstraction in the source.
+Chaining `Require<RuleA>().Require<RuleB>()` requires both rules to pass. For alternatives or nested checks, pass a [`PolicyCondition`](../../src/PTS.Application/Authorization/PolicyCondition.cs#L3) to `Require(...)`.
 
-For OR behavior, put the disjunction inside one `IAuthorizationRule` implementation (or add a new composition abstraction). A rule that returns `true` when either sub-check succeeds can be registered as one required rule. Do not assume adding two `Require<T>()` calls means “either”; it means “both.”
+| Condition | When it passes |
+|---|---|
+| `Rule<T>()` | The rule returns true. |
+| `All(...)` | Every child passes. Stop at the first failure. |
+| `Any(...)` | At least one child passes. Stop at the first success. |
+| `Not(child)` | The child returns false. |
 
-See [the composition recipe](07-cookbook.md#recipe-combine-policy-conditions) for complete future examples.
+`All` and `Any` reject empty groups. See the [composition recipe](07-cookbook.md#recipe-combine-policy-conditions) and [nested condition tests](../../tests/PTS.Application.Tests/Authorization/PolicyRegistrationTests.cs#L55).
 
 ## Resource IDs in declarations
 
-`RequirePolicyAttribute` accepts a policy name and an optional request property name:
-
-```csharp
-[RequirePermission(Permissions.Kyc.Approve)]
-[RequirePolicy(KycPolicyNames.Review, nameof(ApplicationId))]
-public sealed record ApproveKycCommand(Guid ApplicationId, uint ExpectedVersion, bool Business = false) : ICommand;
-```
+`RequirePolicyAttribute` accepts a policy name and an optional request property name. For example, the [approval command](05-application-usage.md#approval-and-rejection) specifies `nameof(ApplicationId)`.
 
 `AccessDeclaration` looks up that property using public instance reflection and accepts it only when:
 
@@ -75,43 +72,24 @@ The complete extraction/validation is in [`AccessDeclaration`](../../src/PTS.App
 
 ## Named policies in this application
 
-### `Kyc.Review`
+### `Kyc.ApplicationReview`
 
-- Registered in `AddApplication()` with the single `AssignedToApplication` rule.
+- [Registered](../../src/PTS.Application/DependencyInjection.cs#L60) with the [`ReviewerAssignedToApplication` rule](../../src/PTS.Application/Authorization/Policies/Kyc/ReviewerAssignedToApplication.cs#L5).
 - Used by both `ApproveKycCommand` and `RejectKycCommand`.
-- Passes `ApplicationId` as `AuthorizationContext.ResourceId`.
+- Passes `ApplicationId` as `AuthorizationContext.ResourceId`. The rule denies access if the ID is missing.
 - Calls `IKycReviewReader.IsAssignedToApplicationAsync(actorId, applicationId)`.
 - The reader derives the reviewer’s municipality from the `LocalAdmins` row and matches it to the case's current review municipality.
 - The policy preflight confirms assignment, not final decision eligibility. The writer rechecks current assignment, status, and expected version inside a transaction before persisting a decision.
 
-Source: [registration](../../src/PTS.Application/DependencyInjection.cs#L55), [rule](../../src/PTS.Application/Authorization/Policies/Kyc/AssignedToApplication.cs#L5), [reader](../../src/PTS.Infrastructure/Persistence/Repositories/Kyc/Reviews/KycReviewReader.cs#L19), and [transactional writer](../../src/PTS.Infrastructure/Persistence/Repositories/Kyc/Reviews/KycReviewWriter.cs#L43).
+Source: [assigned cases](../../src/PTS.Infrastructure/Persistence/Repositories/Kyc/Reviews/KycReviewReader.cs#L19) and [transactional writer](../../src/PTS.Infrastructure/Persistence/Repositories/Kyc/Reviews/KycReviewWriter.cs#L43).
 
-The rule's complete current implementation is intentionally small:
+### `Kyc.BusinessAccess`
 
-```csharp
-internal sealed class AssignedToApplication(IKycReviewReader reviews) : IAuthorizationRule
-{
-    public Task<bool> IsSatisfiedAsync(AuthorizationContext context, CancellationToken ct)
-    {
-        if (context.ResourceId is not Guid applicationId)
-            return Task.FromResult(false);
-
-        return reviews.IsAssignedToApplicationAsync(context.UserId, applicationId, ct);
-    }
-}
-```
-
-Source: [AssignedToApplication.cs](../../src/PTS.Application/Authorization/Policies/Kyc/AssignedToApplication.cs#L5). The missing-resource branch is a deny, not a “no extra condition” shortcut.
-
-### `Kyc.ApprovedOwner`
-
-- Registered with `GetMyBusinessQuery.ApprovedOwner`.
-- Used only by the `GetMyBusinessQuery`, alongside `business.operate`.
+- [Registered](../../src/PTS.Application/DependencyInjection.cs#L56) with the [`CurrentUserOwnsApprovedBusiness` rule](../../src/PTS.Application/Authorization/Policies/Kyc/CurrentUserOwnsApprovedBusiness.cs#L6).
+- Used by [`GetMyBusinessQuery`](../../src/PTS.Application/Features/Kyc/Queries/GetMyBusiness/GetMyBusinessQuery.cs#L8) alongside `business.operate`.
 - Does not declare a resource property; the policy context resource is `null`.
-- Checks for an approved business belonging to the authenticated actor by calling `IApprovedBusinessReader.FindAsync(context.UserId)`.
-- The query handler reads the business again to return it, and returns `kyc.not_approved` if the business is absent at that later point.
-
-Source: [query and rule](../../src/PTS.Application/Features/Kyc/Queries/GetMyBusiness/GetMyBusinessQuery.cs#L10) and [policy registration](../../src/PTS.Application/DependencyInjection.cs#L55).
+- The [reader](../../src/PTS.Infrastructure/Persistence/Repositories/ApprovedBusinessReader.cs#L9) checks that the actor owns the business and both KYC sections are approved.
+- The [query handler](../../src/PTS.Application/Features/Kyc/Queries/GetMyBusiness/GetMyBusinessHandler.cs#L12) reads the business again to return it, and returns `kyc.not_approved` if the business is absent at that later point.
 
 ## Policy and transaction checks solve different problems
 

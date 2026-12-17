@@ -80,7 +80,7 @@ Success skips identity and permission checks. Failure from validation or handler
 
 Use when an existing permission exactly represents the new operation.
 
-The existing [`CreateMaterialCommand`](../../src/PTS.Application/Features/Materials/Commands/CreateMaterial/CreateMaterialCommand.cs#L6) is the checked example:
+The existing [`CreateMaterialCommand`](../../src/PTS.Application/Features/Materials/Commands/CreateMaterial/CreateMaterialCommand.cs#L7) is the checked example:
 
 ```csharp
 [RequirePermission(Permissions.Materials.Create)]
@@ -93,7 +93,7 @@ public sealed record CreateMaterialCommand(
 ) : ICommand<Guid>;
 ```
 
-Its existing handler is [`CreateMaterialCommandHandler`](../../src/PTS.Application/Features/Materials/Commands/CreateMaterial/CreateMaterialCommandHandler.cs#L11). For a future request, use the same attribute only when that permission accurately represents the operation.
+Its existing handler is [`CreateMaterialCommandHandler`](../../src/PTS.Application/Features/Materials/Commands/CreateMaterial/CreateMaterialCommandHandler.cs#L8). For a future request, use the same attribute only when that permission accurately represents the operation.
 
 No `RoleGrants` edit is required if the target role already has that permission. The authorization service validates that the constant is in `Permissions.All`, reads current role assignments, and invokes the handler only after a grant.
 
@@ -252,9 +252,9 @@ services.AddPolicy(
 
 Both rule classes must implement `IAuthorizationRule`, be resolvable in the scope, and return true. `CompositePolicy` stops after the first false result. For a feature without a report domain, the second rule and its port method are future additions; the exact `Require<T>()` composition API is the current one.
 
-For **OR**, use the `OwnerOrReviewer` rule defined above and register it as one required rule. It returns true if either ownership or reviewer assignment passes.
+The `OwnerOrReviewer` example above checks **OR** inside a single rule. If the checks already exist as separate rules, use `Require(PolicyCondition.Any(...))`. Chaining two `Require<T>()` calls would require both to pass.
 
-Do not use two `Require<T>()` calls for OR; the current composite means AND. No generic `PolicyCondition` composer exists.
+See [how conditions combine](04-policies.md#combining-conditions) and the [working example of nested `All`, `Any` and `Not`](../../tests/PTS.Application.Tests/Authorization/PolicyRegistrationTests.cs#L55).
 
 ## Recipe: authorize a resource using the existing pattern
 
